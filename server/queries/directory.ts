@@ -1,7 +1,7 @@
 import { parseQuery } from '../../src/domain/search.ts'
 import type { Inspector, Supplier, User } from '../../src/domain/types.ts'
+import type { Queryable } from '../database/connect.ts'
 import { containsText } from './contract-filters.ts'
-import type { Queryable } from './contract-read.ts'
 
 const MAX_SUGGESTIONS = 20
 const BY_NAME = 'ORDER BY name COLLATE "pt-BR-x-icu", id'
@@ -23,6 +23,11 @@ export async function findSupplier(database: Queryable, id: number): Promise<Sup
 
 export async function listInspectors(database: Queryable): Promise<Inspector[]> {
   return (await database.query<Inspector>(`SELECT id, name FROM users WHERE role = 'inspector' ${BY_NAME}`)).rows
+}
+
+export async function findInspector(database: Queryable, id: number): Promise<Inspector | undefined> {
+  const { rows } = await database.query<Inspector>(`SELECT id, name FROM users WHERE id = $1 AND role = 'inspector'`, [id])
+  return rows[0]
 }
 
 export async function listUsers(database: Queryable): Promise<User[]> {

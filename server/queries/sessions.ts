@@ -1,9 +1,10 @@
 import type { User } from '../../src/domain/types.ts'
-import type { Queryable } from './contract-read.ts'
+import type { Queryable } from '../database/connect.ts'
 
-const ATTEMPT_WINDOW = `interval '15 minutes'`
-export const SESSION_HOURS = 8
+export const ATTEMPT_WINDOW_MINUTES = 15
+const ATTEMPT_WINDOW = `interval '${ATTEMPT_WINDOW_MINUTES} minutes'`
 
+export type NewSession = { tokenHash: Buffer; userId: number; hours: number }
 export type Account = User & { passwordHash: string }
 type AttemptCounts = { byEmailAndIp: number; byEmail: number; byIp: number }
 
@@ -35,10 +36,10 @@ export const deleteAttempt = (database: Queryable, id: number) => database.query
 export const forgetAttempts = (database: Queryable, email: string, ip: string) =>
   database.query('DELETE FROM sign_in_attempts WHERE email = $1 AND ip = $2', [email, ip])
 
-export async function insertSession(database: Queryable, tokenHash: Buffer, userId: number): Promise<void> {
+export async function insertSession(database: Queryable, { tokenHash, userId, hours }: NewSession): Promise<void> {
   await database.query('DELETE FROM sessions WHERE expires_at < now()')
-  await database.query(`INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '${SESSION_HOURS} hours')`, [
-    tokenHash, userId,
+  await database.query(`INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + make_interval(hours => $3))`, [
+    tokenHash, userId, hours,
   ])
 }
 

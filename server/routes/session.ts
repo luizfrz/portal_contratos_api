@@ -1,8 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Role } from '../../src/domain/types.ts'
-import { SESSION_HOURS } from '../queries/sessions.ts'
 import type { Context } from '../services/context.ts'
-import { findCurrentUser, requireUser, signIn, signOut } from '../services/session.ts'
+import { findCurrentUser, requireUser, SESSION_HOURS, signIn, signOut } from '../services/session.ts'
 import { credentialsFormat, parse } from './formats.ts'
 
 const COOKIE = 'session'

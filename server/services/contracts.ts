@@ -7,26 +7,22 @@ import { dateInBrasilia } from '../../src/domain/dates.ts'
 import { findAmendmentErrors, findClosureErrors, findContractErrors, findOccurrenceErrors, type FieldErrors } from '../../src/domain/schemas.ts'
 import type { AmendmentInput, ClosureInput, Contract, ContractInput, OccurrenceInput, User } from '../../src/domain/types.ts'
 import {
-  createContractNotFoundError, createFieldsError, findDocumentErrors, findLockedFieldErrors, INSPECTOR_MISSING, NUMBER_TAKEN, rejectClosedContract, rejectInvalidFields, rejectOutdatedVersion,
+  createFieldsError, findDocumentErrors, findLockedFieldErrors, INSPECTOR_MISSING, NUMBER_TAKEN, rejectClosedContract, rejectInvalidFields, rejectOutdatedVersion,
 } from '../../src/services/guards.ts'
 import { transact } from '../database/connect.ts'
-import { findContract, lockContract, type Queryable } from '../queries/contract-read.ts'
+import { isNumberTaken, lockContract } from '../queries/contract-read.ts'
 import {
-  ensureSupplier, findInspector, insertAmendment, insertContract, insertHistoryEntry, insertOccurrence, isNumberTaken, saveDocument, updateContract,
+  ensureSupplier, insertAmendment, insertContract, insertHistoryEntry, insertOccurrence, saveDocument, updateContract,
 } from '../queries/contract-write.ts'
+import { findInspector } from '../queries/directory.ts'
 import type { Context } from './context.ts'
+import { getContract } from './contract-reading.ts'
 
 type Change = (contract: Contract, authorship: Authorship, client: PoolClient) => Contract | Promise<Contract>
 type Target = { user: User; id: number; version?: number }
 type Submission = { data: ContractInput; document: File | null }
 
 const signAs = ({ now }: Context, user: User): Authorship => ({ authorName: user.name, createdAt: now().toISOString() })
-
-export async function readContract(database: Queryable, id: number, user: User): Promise<Contract> {
-  const contract = await findContract(database, id, user)
-  if (!contract) throw createContractNotFoundError()
-  return contract
-}
 
 async function storeDocument(client: PoolClient, contractId: number, document: File): Promise<void> {
   await saveDocument(client, contractId, { name: document.name, content: Buffer.from(await document.arrayBuffer()) })
@@ -44,12 +40,12 @@ async function saveChanges(client: PoolClient, [before, after]: [Contract, Contr
 function changeContract(context: Context, { user, id, version }: Target, change: Change): Promise<Contract> {
   return transact(context.pool, async (client) => {
     await lockContract(client, id, user)
-    const contract = await readContract(client, id, user)
+    const contract = await getContract(client, id, user)
     rejectClosedContract(contract)
     if (version !== undefined) rejectOutdatedVersion(contract, version)
     const changed = await change(contract, signAs(context, user), client)
     await saveChanges(client, [contract, changed], user.id)
-    return readContract(client, id, user)
+    return getContract(client, id, user)
   })
 }
 
@@ -76,7 +72,7 @@ export async function createContract(context: Context, user: User, { data, docum
     const id = await insertContract(client, contract, parties.supplier.id)
     if (document) await storeDocument(client, id, document)
     for (const entry of contract.history) await insertHistoryEntry(client, { contractId: id, authorId: user.id }, entry)
-    return readContract(client, id, user)
+    return getContract(client, id, user)
   })
 }
 

@@ -1,11 +1,8 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { dateInBrasilia } from '../../src/domain/dates.ts'
 import type { Role } from '../../src/domain/types.ts'
 import { createContractNotFoundError } from '../../src/services/guards.ts'
-import { buildConditions } from '../queries/contract-filters.ts'
-import { readDashboard, readPage } from '../queries/contract-lists.ts'
-import { findDocument } from '../queries/contract-read.ts'
-import { addAmendment, addOccurrence, closeContract, createContract, readContract, reviseContractData } from '../services/contracts.ts'
+import { getContract, getDashboard, getDocument, listContracts } from '../services/contract-reading.ts'
+import { addAmendment, addOccurrence, closeContract, createContract, reviseContractData } from '../services/contracts.ts'
 import type { Context } from '../services/context.ts'
 import { readContractForm } from './contract-form.ts'
 import { amendmentFormat, closureFormat, dashboardFormat, listFormat, occurrenceFormat, parse, parseId, versionFormat } from './formats.ts'
@@ -25,26 +22,22 @@ function describeFile(name: string): string {
 }
 
 function registerReading(app: FastifyInstance, context: Context): void {
-  const { pool, now } = context
   app.get('/api/dashboard', async (request) => {
     const user = await requireSession(context, request)
-    const today = dateInBrasilia(now())
-    return readDashboard(pool, buildConditions(parse(dashboardFormat, request.query), user, today), today)
+    return getDashboard(context, user, parse(dashboardFormat, request.query))
   })
   app.get('/api/contracts', async (request) => {
     const user = await requireSession(context, request)
-    const filters = parse(listFormat, request.query)
-    return readPage(pool, buildConditions(filters, user, dateInBrasilia(now())), filters.page)
+    return listContracts(context, user, parse(listFormat, request.query))
   })
   app.get('/api/contracts/:id', async (request: ContractRequest) => {
     const { user, id } = await requireTarget(context, request)
-    return readContract(pool, id, user)
+    return getContract(context.pool, id, user)
   })
   app.get('/api/contracts/:id/document', async (request: ContractRequest, reply) => {
     const { user, id } = await requireTarget(context, request)
-    const document = await findDocument(pool, id, user)
-    if (!document) throw createContractNotFoundError()
-    return reply.type('application/pdf').header('Content-Disposition', describeFile(document.name)).send(document.content)
+    const { name, content } = await getDocument(context, id, user)
+    return reply.type('application/pdf').header('Content-Disposition', describeFile(name)).send(content)
   })
 }
 

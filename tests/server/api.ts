@@ -12,11 +12,12 @@ export const ORIGIN = 'http://portal.test'
 export type Api = { address: string; pool: Pool; close: () => Promise<void> }
 export type Visitor = { send: Send; portal: PortalService }
 
+const ignoreConnectionsDroppedWithTheDatabase = () => {}
+
 export async function startApi(template: string, { now = () => new Date(`${TODAY}T12:00:00Z`), port = 0, portalOrigin = ORIGIN } = {}): Promise<Api> {
   const database = await createDatabase(template)
   const pool = createPool(database.url)
-  // Apagar o banco no fim derruba as conexões ociosas, e isso não é falha do teste.
-  pool.on('error', () => {})
+  pool.on('error', ignoreConnectionsDroppedWithTheDatabase)
   const app = await buildApp({ pool, now, portalOrigin })
   const address = await app.listen({ host: '127.0.0.1', port })
   return {

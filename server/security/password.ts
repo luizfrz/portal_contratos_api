@@ -6,15 +6,15 @@ const KEY_BYTES = 32
 const SALT_BYTES = 16
 const COST = { N: 2 ** 14, r: 8, p: 5 }
 
+const encodeHash = (salt: Buffer, key: Buffer) => ['scrypt', COST.N, COST.r, COST.p, salt.toString('base64url'), key.toString('base64url')].join('$')
+
 export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(SALT_BYTES)
-  const key = await derive(password, salt, KEY_BYTES, COST)
-  return ['scrypt', COST.N, COST.r, COST.p, salt.toString('base64url'), key.toString('base64url')].join('$')
+  return encodeHash(salt, await derive(password, salt, KEY_BYTES, COST))
 }
 
 // Um hash descartável gasta o mesmo tempo de um real, para a demora não revelar que o e-mail existe.
-const createDiscardedHash = () =>
-  ['scrypt', COST.N, COST.r, COST.p, randomBytes(SALT_BYTES).toString('base64url'), randomBytes(KEY_BYTES).toString('base64url')].join('$')
+const createDiscardedHash = () => encodeHash(randomBytes(SALT_BYTES), randomBytes(KEY_BYTES))
 
 export async function isPasswordRight(password: string, storedHash: string | undefined): Promise<boolean> {
   const [, N, r, p, salt = '', key = ''] = (storedHash ?? createDiscardedHash()).split('$')

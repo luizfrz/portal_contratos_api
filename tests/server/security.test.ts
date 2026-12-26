@@ -107,6 +107,13 @@ test('a file of exactly 15 MB is accepted', async () => {
   assert.equal(updated.history[0].detail, 'Mudou: PDF.')
 })
 
+test('a large upload without a session still receives the reason', async () => {
+  const form = new FormData()
+  form.set('document', new File(['%PDF-', new Uint8Array(15 * 1024 * 1024 - 5)], 'cheio.pdf'))
+  const response = await visit(api).send('/api/contracts', { method: 'POST', body: form })
+  assert.deepEqual([response.status, (await response.json()).kind], [401, 'session'])
+})
+
 test('an internal failure hides the technical detail', async () => {
   const broken = await apis.start()
   const visitor = await enter(broken, 'gestor')

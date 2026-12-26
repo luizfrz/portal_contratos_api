@@ -52,6 +52,7 @@ Confira na documentação da versão instalada o que não tiver certeza. Outra d
 - **Não reescreva regra que já existe.** Reajuste, CNPJ, datas, limites e mensagens vêm de `src/domain/`.
 - As funções puras de `src/services/mock/contract-changes.ts` montam o contrato alterado e os textos do histórico. Mova para `src/domain/` e use nos dois lados. O serviço trava o contrato, aplica a função e grava só o que mudou.
 - Siga os limites do ESLint que valem para `src/` também em `server/`: complexidade 8, 3 parâmetros, 200 linhas por arquivo e 40 por função.
+- Siga Clean Code e SOLID: cada arquivo com uma responsabilidade, regra escrita em um só lugar e rota que não chama consulta de contrato direto. Se um nome melhor dispensa o comentário, troque o nome. Não crie interface nem camada que só repassa a chamada.
 - Código e colunas do banco em inglês. Mensagens e documentação em português. Comentário só para o motivo que o código não mostra, em uma linha.
 
 ## 6. Banco de dados

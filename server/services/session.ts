@@ -3,11 +3,12 @@ import type { Role, User } from '../../src/domain/types.ts'
 import { createRoleError, createSessionError, createSignInError } from '../../src/services/guards.ts'
 import { ServiceError } from '../../src/services/types.ts'
 import {
-  countAttempts, deleteAttempt, deleteSession, findAccount, findSessionUser, forgetAttempts, insertAttempt, insertSession,
+  ATTEMPT_WINDOW_MINUTES, countAttempts, deleteAttempt, deleteSession, findAccount, findSessionUser, forgetAttempts, insertAttempt, insertSession,
 } from '../queries/sessions.ts'
 import { isPasswordRight } from '../security/password.ts'
 import type { Context } from './context.ts'
 
+export const SESSION_HOURS = 8
 const TOKEN_BYTES = 32
 // O limite por IP é folgado porque a prefeitura inteira pode sair por um único endereço.
 const MAX_ATTEMPTS = { byEmailAndIp: 5, byEmail: 50, byIp: 100 }
@@ -22,7 +23,7 @@ async function registerAttempt({ pool }: Context, email: string, ip: string): Pr
   const isBlocked = (Object.keys(MAX_ATTEMPTS) as (keyof typeof MAX_ATTEMPTS)[]).some((key) => counts[key] > MAX_ATTEMPTS[key])
   if (!isBlocked) return
   await deleteAttempt(pool, id)
-  throw new ServiceError('validation', 'Muitas tentativas seguidas. Espere 15 minutos e tente de novo.')
+  throw new ServiceError('validation', `Muitas tentativas seguidas. Espere ${ATTEMPT_WINDOW_MINUTES} minutos e tente de novo.`)
 }
 
 export async function signIn(context: Context, credentials: Credentials, ip: string): Promise<{ user: User; token: string }> {
@@ -32,7 +33,7 @@ export async function signIn(context: Context, credentials: Credentials, ip: str
   const isRight = await isPasswordRight(credentials.password, account?.passwordHash)
   if (!account || !isRight || account.role !== credentials.role) throw createSignInError()
   const token = randomBytes(TOKEN_BYTES).toString('base64url')
-  await insertSession(context.pool, hashToken(token), account.id)
+  await insertSession(context.pool, { tokenHash: hashToken(token), userId: account.id, hours: SESSION_HOURS })
   await forgetAttempts(context.pool, email, ip)
   return { user: { id: account.id, name: account.name, email: account.email, role: account.role }, token }
 }

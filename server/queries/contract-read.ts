@@ -1,7 +1,8 @@
-import type { ClientBase, Pool } from 'pg'
+import type { ClientBase } from 'pg'
 import type { Contract, User } from '../../src/domain/types.ts'
+import type { Queryable } from '../database/connect.ts'
 
-export type Queryable = Pick<ClientBase | Pool, 'query'>
+export type StoredDocument = { name: string; content: Buffer }
 
 export const inspectorScope = ({ id, role }: User) => (role === 'manager' ? null : id)
 const VISIBLE = 'c.id = $1 AND ($2::integer IS NULL OR c.inspector_id = $2)'
@@ -39,10 +40,18 @@ export async function lockContract(client: ClientBase, id: number, user: User): 
   await client.query(`SELECT FROM contracts c WHERE ${VISIBLE} FOR UPDATE`, [id, inspectorScope(user)])
 }
 
-export async function findDocument(database: Queryable, id: number, user: User): Promise<{ name: string; content: Buffer } | undefined> {
-  const { rows } = await database.query<{ name: string; content: Buffer }>(
+export async function findDocument(database: Queryable, id: number, user: User): Promise<StoredDocument | undefined> {
+  const { rows } = await database.query<StoredDocument>(
     `SELECT d.name, d.content FROM documents d JOIN contracts c ON c.id = d.contract_id WHERE ${VISIBLE}`,
     [id, inspectorScope(user)],
   )
   return rows[0]
+}
+
+export async function isNumberTaken(database: Queryable, number: string, ownId = 0): Promise<boolean> {
+  const { rowCount } = await database.query(
+    `SELECT FROM contracts WHERE lower(number COLLATE "pt-BR-x-icu") = lower($1 COLLATE "pt-BR-x-icu") AND id <> $2`,
+    [number.trim(), ownId],
+  )
+  return rowCount !== 0
 }

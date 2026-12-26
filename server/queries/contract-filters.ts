@@ -10,9 +10,9 @@ export type AddValue = (value: unknown) => string
 
 export const containsText = (text: string) => `%${text.replace(/[\\%_]/g, '\\$&')}%`
 
-const STATUS_CONDITIONS: Record<ContractStatus, (today: string) => string> = {
-  active: (today) => `c.closed_at IS NULL AND c.end_date >= ${today}`,
-  overdue: (today) => `c.closed_at IS NULL AND c.end_date < ${today}`,
+const STATUS_CONDITIONS: Record<ContractStatus, (addToday: () => string) => string> = {
+  active: (addToday) => `c.closed_at IS NULL AND c.end_date >= ${addToday()}`,
+  overdue: (addToday) => `c.closed_at IS NULL AND c.end_date < ${addToday()}`,
   closed: () => 'c.closed_at IS NOT NULL',
 }
 
@@ -37,7 +37,7 @@ export function buildConditions(filters: ContractFilters, user: User, today: str
     equals('c.inspector_id', inspectorScope(user)),
     equals('c.supplier_id', filters.supplierId),
     equals('c.inspector_id', filters.inspectorId),
-    filters.status && STATUS_CONDITIONS[filters.status](filters.status === 'closed' ? '' : `${add(today)}::date`),
+    filters.status && STATUS_CONDITIONS[filters.status](() => `${add(today)}::date`),
     filters.expiryRange && isInRange(filters.expiryRange, today, add),
     ...matchesWords(filters.query ?? '', add),
   ]

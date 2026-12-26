@@ -59,6 +59,8 @@ export const dashboardFormat = z.object({
   inspectorId: positiveInteger.optional(),
 })
 
+export const supplierSearchFormat = dashboardFormat.pick({ query: true })
+
 export const listFormat = dashboardFormat.extend({
   status: z.enum(['active', 'overdue', 'closed'], 'Escolha uma situação válida.').optional(),
   expiryRange: z.enum(['30', '60', '90'], 'Escolha uma faixa válida.').transform((range) => Number(range) as 30 | 60 | 90).optional(),

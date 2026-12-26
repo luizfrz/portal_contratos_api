@@ -1,7 +1,8 @@
 import { addDays } from '../../src/domain/dates.ts'
 import type { ContractPage, ContractSummary, Dashboard, Expiration } from '../../src/domain/types.ts'
+import type { Queryable } from '../database/connect.ts'
 import type { Conditions } from './contract-filters.ts'
-import { CONTRACT_TABLES, SUMMARY_COLUMNS, type Queryable } from './contract-read.ts'
+import { CONTRACT_TABLES, SUMMARY_COLUMNS } from './contract-read.ts'
 
 const PAGE_SIZE = 20
 const LAST_ALERT_DAY = 90

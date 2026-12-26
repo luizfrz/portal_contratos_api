@@ -1,5 +1,7 @@
 import pg from 'pg'
 
+export type Queryable = Pick<pg.ClientBase | pg.Pool, 'query'>
+
 const { DATE, INT8, NUMERIC } = pg.types.builtins
 
 function parseNumber(text: string): number {

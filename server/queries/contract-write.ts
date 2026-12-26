@@ -1,6 +1,7 @@
 import type { ClientBase } from 'pg'
 import { buildSearchText } from '../../src/domain/search.ts'
-import type { Amendment, Contract, HistoryEntry, Occurrence, Supplier, User } from '../../src/domain/types.ts'
+import type { Amendment, Contract, HistoryEntry, Occurrence, Supplier } from '../../src/domain/types.ts'
+import type { StoredDocument } from './contract-read.ts'
 import { insertRow } from './insert-row.ts'
 
 export type Signature = { contractId: number; authorId: number }
@@ -46,7 +47,7 @@ export async function updateContract(client: ClientBase, contract: Contract): Pr
   )
 }
 
-export async function saveDocument(client: ClientBase, contractId: number, file: { name: string; content: Buffer }): Promise<void> {
+export async function saveDocument(client: ClientBase, contractId: number, file: StoredDocument): Promise<void> {
   await client.query(
     `INSERT INTO documents (contract_id, name, content) VALUES ($1, $2, $3)
      ON CONFLICT (contract_id) DO UPDATE SET name = excluded.name, content = excluded.content`,
@@ -77,16 +78,3 @@ export const insertOccurrence = (client: ClientBase, signature: Signature, occur
 
 export const insertHistoryEntry = (client: ClientBase, signature: Signature, entry: HistoryEntry) =>
   insertRow(client, 'history_entries', { ...sign(signature, entry), action: entry.action, detail: entry.detail })
-
-export async function findInspector(client: ClientBase, id: number): Promise<Pick<User, 'id' | 'name'> | undefined> {
-  const { rows } = await client.query<Pick<User, 'id' | 'name'>>(`SELECT id, name FROM users WHERE id = $1 AND role = 'inspector'`, [id])
-  return rows[0]
-}
-
-export async function isNumberTaken(client: ClientBase, number: string, ownId = 0): Promise<boolean> {
-  const { rowCount } = await client.query(
-    `SELECT FROM contracts WHERE lower(number COLLATE "pt-BR-x-icu") = lower($1 COLLATE "pt-BR-x-icu") AND id <> $2`,
-    [number.trim(), ownId],
-  )
-  return rowCount !== 0
-}

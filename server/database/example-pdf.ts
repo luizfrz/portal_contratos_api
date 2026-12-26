@@ -16,6 +16,5 @@ export function buildExamplePdf(title: string): Buffer {
   const size = objects.length + 1
   const table = `xref\n0 ${size}\n0000000000 65535 f \n${offsets.join('')}`
   const trailer = `trailer\n<< /Size ${size} /Root 1 0 R >>\nstartxref\n${body.length}\n%%EOF\n`
-  // Em latin1 cada caractere ocupa um byte, então os deslocamentos acima valem para o arquivo.
   return Buffer.from(body + table + trailer, 'latin1')
 }

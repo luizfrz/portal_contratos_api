@@ -3,14 +3,14 @@ import { createSupplierNotFoundError } from '../../src/services/guards.ts'
 import { findSupplier, listInspectors, listUsers, searchSuppliers } from '../queries/directory.ts'
 import type { Context } from '../services/context.ts'
 import { createUser } from '../services/users.ts'
-import { dashboardFormat, parse, parseId, userFormat } from './formats.ts'
+import { parse, parseId, supplierSearchFormat, userFormat } from './formats.ts'
 import { requireSession } from './session.ts'
 
 export function registerDirectoryRoutes(app: FastifyInstance, context: Context): void {
   const { pool } = context
   app.get('/api/suppliers', async (request) => {
     await requireSession(context, request)
-    return searchSuppliers(pool, parse(dashboardFormat, request.query).query ?? '')
+    return searchSuppliers(pool, parse(supplierSearchFormat, request.query).query ?? '')
   })
   app.get<{ Params: { id: string } }>('/api/suppliers/:id', async (request) => {
     await requireSession(context, request)

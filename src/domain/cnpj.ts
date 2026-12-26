@@ -25,8 +25,6 @@ export function normalizeCnpj(text: string): string {
   return text.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, CNPJ_LENGTH)
 }
 
-export const keepCnpjDigits = (text: string) => text.replace(/\D/g, '').slice(0, CNPJ_LENGTH)
-
 export function isValidCnpj(text: string): boolean {
   const cnpj = normalizeCnpj(text)
   if (!/^[0-9A-Z]{12}\d{2}$/.test(cnpj)) return false

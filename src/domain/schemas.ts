@@ -36,7 +36,7 @@ const supplierName = requiredText('supplierName', 'Informe a razão social do fo
 const supplierCnpj = z
   .string()
   .min(1, 'Informe o CNPJ do fornecedor.')
-  .refine(isValidCnpj, 'Este CNPJ não é válido. Confira os números digitados.')
+  .refine(isValidCnpj, 'Este CNPJ não é válido. Confira os caracteres digitados.')
 
 const supplierSchema = z.object({ cnpj: supplierCnpj, name: supplierName })
 

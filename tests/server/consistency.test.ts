@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { matchesQuery } from '../../src/domain/search.ts'
 import type { Contract, ContractInput } from '../../src/domain/types.ts'
 import { ServiceError } from '../../src/services/types.ts'
-import { createTestApis, enter, type Api, type Visitor } from './api.ts'
+import { createTestApis, enter, visit, type Api, type Visitor } from './api.ts'
 import { TODAY } from './database.ts'
 
 const apis = createTestApis()
@@ -64,6 +64,49 @@ test('simultaneous registrations: one number and one e-mail, but a shared suppli
 
   const user = { name: 'Lia Campos', email: 'lia@serraclara.test', password: 'k7wp-3mxd-9rtq', role: 'inspector' } as const
   assert.deepEqual(countOutcomes(await Promise.allSettled([1, 2, 3].map(() => visitor.portal.createUser(user)))), { saved: 1, validation: 2 })
+})
+
+test('two managers deleting each other never leave the portal without one', async () => {
+  const api = await apis.start()
+  const first = await enter(api, 'gestor')
+  const input = { name: 'Lia Campos', email: 'lia@serraclara.test', password: 'k7wp-3mxd-9rtq', role: 'manager' } as const
+  const { id } = await first.portal.createUser(input)
+  const second = visit(api)
+  await second.portal.signIn(input.email, input.password, 'manager')
+  const own = await first.portal.getCurrentUser()
+  assert.ok(own)
+  const results = await Promise.allSettled([first.portal.deleteUser(id), second.portal.deleteUser(own.id)])
+  assert.equal(results.filter(({ status }) => status === 'fulfilled').length, 1)
+})
+
+test('deleting and registering together: a contract never loses its company or its inspector', async () => {
+  const visitor = await enter(await apis.start(), 'gestor')
+  const { portal } = visitor
+  const outcomes = await Promise.all(Array.from({ length: 6 }, async (_, index) => {
+    const supplier = await portal.createSupplier({ name: `Brisa ${index} Ltda.`, cnpj: '45723174000110' }).catch(async () => (await portal.searchSuppliers('45723174000110'))[0])
+    const inspector = await portal.createUser({ name: 'Lia Campos', email: `lia${index}@serraclara.test`, password: 'k7wp-3mxd-9rtq', role: 'inspector' })
+    const input = await buildInput(visitor, { number: `91${index}/2030`, supplierCnpj: supplier?.cnpj ?? '45723174000110', inspectorId: inspector.id })
+    const [created, deleted, deletedPerson] = await Promise.allSettled([portal.createContract(input, PDF), supplier ? portal.deleteSupplier(supplier.id) : null, portal.deleteUser(inspector.id)])
+    for (const result of [created, deleted, deletedPerson]) assert.ok(result.status === 'fulfilled' || result.reason.kind !== 'connection', String(result.status))
+    return { isCreated: created.status === 'fulfilled', isPersonDeleted: deletedPerson.status === 'fulfilled' }
+  }))
+  for (const { isCreated, isPersonDeleted } of outcomes) assert.notEqual(isCreated, isPersonDeleted)
+})
+
+test('renaming a company while its contracts change neither fails nor loses a change', async () => {
+  const { portal } = await enter(await apis.start(), 'gestor')
+  const { id, supplierCnpj, version, amendments } = await portal.getContract(1)
+  const [supplier] = await portal.searchSuppliers(supplierCnpj)
+  await Promise.all([
+    portal.updateSupplier(supplier.id, { ...supplier, name: 'Ventania Ltda.' }),
+    portal.addAmendment(id, { type: 'value', differenceInCents: 100, version, justification: JUSTIFICATION }),
+    portal.updateSupplier(supplier.id, { ...supplier, name: 'Ventania Dois Ltda.' }),
+  ])
+  const after = await portal.getContract(id)
+  assert.equal(after.amendments.length, amendments.length + 1)
+  assert.match(after.supplierName, /^Ventania/)
+  const { items } = await portal.listContracts({ query: after.supplierName })
+  assert.ok(items.some((item) => item.id === id))
 })
 
 test('a failure in the middle leaves no contract, supplier or amendment behind', async () => {

@@ -5,7 +5,7 @@ import { MAX_PDF_BYTES } from '../src/domain/documents.ts'
 import { ServiceError } from '../src/services/types.ts'
 import { replyWithError } from './errors.ts'
 import { registerContractRoutes } from './routes/contracts.ts'
-import { registerDirectoryRoutes } from './routes/directory.ts'
+import { registerSupplierRoutes, registerUserRoutes } from './routes/directory.ts'
 import { registerSessionRoutes } from './routes/session.ts'
 import type { Context } from './services/context.ts'
 
@@ -35,6 +35,7 @@ export async function buildApp({ portalOrigin, logger = false, ...context }: App
   })
   registerSessionRoutes(app, context)
   registerContractRoutes(app, context)
-  registerDirectoryRoutes(app, context)
+  registerSupplierRoutes(app, context)
+  registerUserRoutes(app, context)
   return app
 }

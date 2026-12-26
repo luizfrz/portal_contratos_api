@@ -122,3 +122,8 @@ export function terminateContract(contract: Contract, reason: string, authorship
   return raiseVersion(recordHistory(closed, authorship, ['Contrato encerrado.', `Motivo: ${reason.trim()}`]))
 }
 
+export const describeSupplierRename = (previousName: string): [string, string] => ['Razão social do fornecedor alterada.', `Antes: ${previousName}`]
+
+export function renameSupplier(contract: Contract, supplierName: string, authorship: Authorship): Contract {
+  return recordHistory({ ...contract, supplierName }, authorship, describeSupplierRename(contract.supplierName))
+}

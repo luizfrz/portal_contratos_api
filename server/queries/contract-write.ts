@@ -1,6 +1,6 @@
 import type { ClientBase } from 'pg'
 import { buildSearchText } from '../../src/domain/search.ts'
-import type { Amendment, Contract, HistoryEntry, Occurrence, Supplier } from '../../src/domain/types.ts'
+import type { Amendment, Contract, HistoryEntry, Occurrence } from '../../src/domain/types.ts'
 import type { StoredDocument } from './contract-read.ts'
 import { insertRow } from './insert-row.ts'
 
@@ -26,14 +26,6 @@ const toRow = (contract: Contract) => ({
   version: contract.version,
   search_text: buildSearchText(contract),
 })
-
-export async function ensureSupplier(client: ClientBase, { name, cnpj }: Omit<Supplier, 'id'>): Promise<Supplier> {
-  await client.query('INSERT INTO suppliers (name, cnpj, search_text) VALUES ($1, $2, $3) ON CONFLICT (cnpj) DO NOTHING', [
-    name, cnpj, buildSearchText({ number: '', subject: '', supplierName: name }).trim(),
-  ])
-  const { rows } = await client.query<Supplier>('SELECT id, name, cnpj FROM suppliers WHERE cnpj = $1', [cnpj])
-  return rows[0]
-}
 
 export const insertContract = (client: ClientBase, contract: Contract, supplierId: number) =>
   insertRow(client, 'contracts', { ...toRow(contract), supplier_id: supplierId })

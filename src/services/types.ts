@@ -1,6 +1,6 @@
 import type {
   AmendmentInput, ClosureInput, Contract, ContractFilters, ContractInput, ContractPage, ContractUpdate,
-  Dashboard, DashboardFilters, Inspector, OccurrenceInput, Role, Supplier, User, UserInput,
+  Dashboard, DashboardFilters, Inspector, OccurrenceInput, Role, Supplier, SupplierInput, User, UserChanges, UserInput,
 } from '@/domain/types'
 
 export interface SessionService {
@@ -26,11 +26,18 @@ export interface DirectoryService {
   getSupplier(id: number): Promise<Supplier>
   listInspectors(): Promise<Inspector[]>
 }
+export interface SupplierWriter {
+  createSupplier(input: SupplierInput): Promise<Supplier>
+  updateSupplier(id: number, input: SupplierInput): Promise<Supplier>
+  deleteSupplier(id: number): Promise<void>
+}
 export interface UserService {
   listUsers(): Promise<User[]>
   createUser(input: UserInput): Promise<User>
+  updateUser(id: number, input: UserChanges): Promise<User>
+  deleteUser(id: number): Promise<void>
 }
-export type PortalService = SessionService & ContractReader & ContractWriter & DirectoryService & UserService
+export type PortalService = SessionService & ContractReader & ContractWriter & DirectoryService & SupplierWriter & UserService
 
 export type ServiceErrorKind = 'validation' | 'session' | 'notFound' | 'conflict' | 'connection'
 export class ServiceError extends Error {

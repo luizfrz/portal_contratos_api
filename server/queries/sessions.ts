@@ -10,7 +10,7 @@ type AttemptCounts = { byEmailAndIp: number; byEmail: number; byIp: number }
 
 export async function findAccount(database: Queryable, email: string): Promise<Account | undefined> {
   const { rows } = await database.query<Account>(
-    'SELECT id, name, email, role, password_hash AS "passwordHash" FROM users WHERE email = $1',
+    'SELECT id, name, email, role, password_hash AS "passwordHash" FROM users WHERE email = $1 AND deleted_at IS NULL',
     [email],
   )
   return rows[0]
@@ -46,7 +46,7 @@ export async function insertSession(database: Queryable, { tokenHash, userId, ho
 export async function findSessionUser(database: Queryable, tokenHash: Buffer): Promise<User | undefined> {
   const { rows } = await database.query<User>(
     `SELECT u.id, u.name, u.email, u.role FROM sessions s JOIN users u ON u.id = s.user_id
-     WHERE s.token_hash = $1 AND s.expires_at > now()`,
+     WHERE s.token_hash = $1 AND s.expires_at > now() AND u.deleted_at IS NULL`,
     [tokenHash],
   )
   return rows[0]
@@ -54,3 +54,5 @@ export async function findSessionUser(database: Queryable, tokenHash: Buffer): P
 
 export const deleteSession = (database: Queryable, tokenHash: Buffer) =>
   database.query('DELETE FROM sessions WHERE token_hash = $1', [tokenHash])
+
+export const deleteUserSessions = (database: Queryable, userId: number) => database.query('DELETE FROM sessions WHERE user_id = $1', [userId])

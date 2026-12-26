@@ -14,7 +14,9 @@ const role = z.enum(['manager', 'inspector'], 'Escolha o perfil.')
 const justification = text
 
 export const credentialsFormat = z.object({ email: text, password: text, role })
-export const userFormat = z.object({ name: text, email: text, password: text, role })
+export const userChangesFormat = z.object({ name: text, email: text, role })
+export const userFormat = userChangesFormat.extend({ password: text })
+export const supplierFormat = z.object({ name: text, cnpj: text })
 export const versionFormat = z.object({ version })
 
 export const contractFormat = z.object({

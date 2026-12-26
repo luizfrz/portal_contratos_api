@@ -1,7 +1,7 @@
 import { finished } from 'node:stream/promises'
 import type { FastifyError, FastifyReply, FastifyRequest } from 'fastify'
 import { MAX_PDF_BYTES, PDF_TOO_LARGE } from '../src/domain/documents.ts'
-import { createFieldsError, EMAIL_TAKEN, NUMBER_TAKEN } from '../src/services/guards.ts'
+import { CNPJ_TAKEN, createFieldsError, EMAIL_TAKEN, NUMBER_TAKEN } from '../src/services/guards.ts'
 import { ServiceError, type ServiceErrorKind } from '../src/services/types.ts'
 import { createUnreadableError } from './routes/formats.ts'
 
@@ -10,6 +10,7 @@ const STATUS: Record<ServiceErrorKind, number> = { validation: 422, session: 401
 const FIELD_ERRORS_BY_UNIQUE_INDEX = new Map([
   ['contracts_number_key', NUMBER_TAKEN],
   ['users_email_key', EMAIL_TAKEN],
+  ['suppliers_cnpj_key', CNPJ_TAKEN],
 ])
 
 const MAX_UPLOAD_BYTES = MAX_PDF_BYTES + 1024 * 1024

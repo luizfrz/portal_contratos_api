@@ -150,6 +150,22 @@ test('POST /api/users: refuses each wrong field', async () => {
   for (const [field, value] of wrong) await assertRefused(await manager.send('/api/users', sendJson('POST', { ...right, [field]: value })), [422, 'validation', field])
 })
 
+test('PUT /api/users and /api/suppliers: refuse each wrong field', async () => {
+  const [person] = (await manager.portal.listUsers()).filter(({ role }) => role === 'inspector')
+  const [supplier, other] = await manager.portal.searchSuppliers('')
+  const users: [string, unknown][] = [['name', 'L'], ['name', undefined], ['email', 'lia'], ['email', ' GESTOR@serraclara.test '], ['role', 'admin'], ['role', undefined]]
+  for (const [field, value] of users) {
+    await assertRefused(await manager.send(`/api/users/${person.id}`, sendJson('PUT', { ...person, [field]: value })), [422, 'validation', field])
+  }
+  const suppliers: [string, unknown][] = [['name', 'A'], ['name', 1], ['name', 'nulo \0 no texto'], ['cnpj', '11222333000180'], ['cnpj', undefined], ['cnpj', other.cnpj]]
+  for (const [field, value] of suppliers) {
+    const body = { ...supplier, [field]: value }
+    await assertRefused(await manager.send('/api/suppliers', sendJson('POST', { name: 'Brisa Nova Ltda.', cnpj: '45723174000110', [field]: value })), [422, 'validation', field])
+    await assertRefused(await manager.send(`/api/suppliers/${supplier.id}`, sendJson('PUT', body)), [422, 'validation', field])
+  }
+  assert.deepEqual(await manager.portal.getSupplier(supplier.id), supplier)
+})
+
 test('GET filters: refuses values outside the contract', async () => {
   const wrong = [['status', 'other'], ['expiryRange', '45'], ['page', '0'], ['page', 'x'], ['supplierId', '-1'], ['inspectorId', '99999999999'], ['query', 'a'.repeat(201)], ['query', '\0']]
   for (const [name, value] of wrong) {
@@ -163,6 +179,10 @@ test('identifiers that are not a stored number answer notFound', async () => {
     await assertRefused(await manager.send(`/api/contracts/${id}`), [404, 'notFound'])
     await assertRefused(await manager.send(`/api/contracts/${id}/document`), [404, 'notFound'])
     await assertRefused(await manager.send(`/api/suppliers/${id}`), [404, 'notFound'])
+    for (const path of ['suppliers', 'users']) {
+      await assertRefused(await manager.send(`/api/${path}/${id}`, sendJson('PUT', { name: 'Lia Campos', email: 'lia@serraclara.test', role: 'manager', cnpj: '45723174000110' })), [404, 'notFound'])
+      await assertRefused(await manager.send(`/api/${path}/${id}`, { method: 'DELETE' }), [404, 'notFound'])
+    }
   }
   await assertRefused(await manager.send('/api/nada'), [404, 'notFound'])
 })

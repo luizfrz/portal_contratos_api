@@ -5,6 +5,8 @@ import { ServiceError } from './types.ts'
 
 export const NUMBER_TAKEN: FieldErrors = { number: 'Já existe um contrato com este número.' }
 export const EMAIL_TAKEN: FieldErrors = { email: 'Já existe um usuário com este e-mail.' }
+export const CNPJ_TAKEN: FieldErrors = { cnpj: 'Já existe uma empresa com este CNPJ.' }
+export const CNPJ_LOCKED: FieldErrors = { cnpj: 'O CNPJ não muda depois que a empresa tem contrato.' }
 export const INSPECTOR_MISSING: FieldErrors = { inspectorId: 'Escolha o fiscal responsável.' }
 
 export const createFieldsError = (fields: FieldErrors) => new ServiceError('validation', 'Confira os campos destacados.', fields)
@@ -13,6 +15,12 @@ export const createSessionError = () => new ServiceError('session', 'Sua sessão
 export const createRoleError = () => new ServiceError('notFound', 'Esta ação não está disponível para o seu perfil.')
 export const createContractNotFoundError = () => new ServiceError('notFound', 'Contrato não encontrado.')
 export const createSupplierNotFoundError = () => new ServiceError('notFound', 'Fornecedor não encontrado.')
+export const createUserNotFoundError = () => new ServiceError('notFound', 'Pessoa não encontrada.')
+export const createSupplierInUseError = () => new ServiceError('validation', 'Esta empresa tem contratos e não pode ser apagada.')
+export const createOwnRoleError = () => new ServiceError('validation', 'Você não pode mudar o próprio perfil. Peça a outro gestor.')
+export const createOwnAccountError = () => new ServiceError('validation', 'Você não pode apagar o próprio cadastro. Peça a outro gestor.')
+export const createInspectorInUseError = () =>
+  new ServiceError('validation', 'Esta pessoa é fiscal de contratos em aberto. Passe esses contratos para outro fiscal primeiro.')
 export const createConflictError = () => new ServiceError('conflict', 'O contrato foi alterado por outra pessoa.')
 export const createConnectionError = () =>
   new ServiceError('connection', 'Não foi possível conectar ao portal. Verifique sua internet.')

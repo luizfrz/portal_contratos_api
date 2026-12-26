@@ -79,6 +79,78 @@ export function describePortalService(createPortal: () => PortalService | Promis
     await assert.rejects(portal.createUser({ ...input, email: 'outra@serraclara.test' }), failsAs('notFound'))
   })
 
+  test('users: a manager edits and deletes people, but never the ones still in charge of a contract', async () => {
+    const { portal, user: manager } = await enterAs('gestor')
+    const password = 'k7wp-3mxd-9rtq'
+    const person = await portal.createUser({ name: 'Lia Campos', email: 'lia@serraclara.test', role: 'inspector', password })
+    const changes = { name: ' Lia Campos Reis ', email: ' Lia.Reis@serraclara.test ', role: 'manager' } as const
+    const updated = await portal.updateUser(person.id, changes)
+    assert.deepEqual(updated, { id: person.id, name: 'Lia Campos Reis', email: 'lia.reis@serraclara.test', role: 'manager' })
+    assert.ok(!(await portal.listInspectors()).some(({ id }) => id === person.id))
+    await assert.rejects(portal.updateUser(person.id, { ...changes, email: manager.email }), failsAs('validation', 'email'))
+    await assert.rejects(portal.updateUser(person.id, { ...changes, name: '' }), failsAs('validation', 'name'))
+    await assert.rejects(portal.updateUser(manager.id, { ...manager, role: 'inspector' }), failsAs('validation'))
+    await assert.rejects(portal.deleteUser(manager.id), failsAs('validation'))
+
+    const { items } = await portal.listContracts({ status: 'active' })
+    const { inspectorId } = await portal.getContract(items[0]!.id)
+    const inspector = (await portal.listUsers()).find(({ id }) => id === inspectorId)!
+    await assert.rejects(portal.updateUser(inspectorId, { ...inspector, role: 'manager' }), failsAs('validation'))
+    await assert.rejects(portal.deleteUser(inspectorId), failsAs('validation'))
+    await portal.updateUser(inspectorId, { ...inspector, name: 'Nome Corrigido' })
+    assert.equal((await portal.getContract(items[0]!.id)).inspectorName, 'Nome Corrigido')
+
+    await portal.deleteUser(person.id)
+    assert.ok(!(await portal.listUsers()).some(({ id }) => id === person.id))
+    await assert.rejects(portal.deleteUser(person.id), failsAs('notFound'))
+    await assert.rejects(portal.signIn(updated.email, password, 'manager'), failsAs('validation'))
+    const returning = await portal.createUser({ ...updated, password })
+    assert.deepEqual(await portal.signIn(updated.email, password, 'manager'), returning)
+  })
+
+  test('suppliers: a manager registers, edits and deletes a company without contracts', async () => {
+    const { portal } = await enterAs('gestor')
+    const supplier = await portal.createSupplier({ name: ' Brisa Nova Ltda. ', cnpj: '11.222.333/0001-81' })
+    assert.deepEqual(await portal.searchSuppliers('brisa'), [{ id: supplier.id, name: 'Brisa Nova Ltda.', cnpj: '11222333000181' }])
+    await assert.rejects(portal.createSupplier({ name: 'Outra Ltda.', cnpj: '11222333000181' }), failsAs('validation', 'cnpj'))
+    await assert.rejects(portal.createSupplier({ name: '', cnpj: '45723174000110' }), failsAs('validation', 'name'))
+    await assert.rejects(portal.createSupplier({ name: 'Outra Ltda.', cnpj: '45723174000111' }), failsAs('validation', 'cnpj'))
+    const updated = await portal.updateSupplier(supplier.id, { name: 'Brisa do Mar Ltda.', cnpj: '45723174000110' })
+    assert.deepEqual(await portal.getSupplier(supplier.id), updated)
+    assert.deepEqual(await portal.searchSuppliers('brisa nova'), [])
+    await portal.deleteSupplier(supplier.id)
+    await assert.rejects(portal.getSupplier(supplier.id), failsAs('notFound'))
+    await assert.rejects(portal.updateSupplier(supplier.id, updated), failsAs('notFound'))
+  })
+
+  test('suppliers: a company with contracts keeps its CNPJ, and a new name reaches its contracts', async () => {
+    const { portal, user, input, contract } = await register()
+    const [supplier] = await portal.searchSuppliers(input.supplierCnpj)
+    assert.ok(supplier)
+    await assert.rejects(portal.deleteSupplier(supplier.id), failsAs('validation'))
+    await assert.rejects(portal.updateSupplier(supplier.id, { ...supplier, cnpj: '45723174000110' }), failsAs('validation', 'cnpj'))
+    await portal.updateSupplier(supplier.id, { ...supplier, name: 'Ventania Ltda.' })
+    const { supplierName, version, history } = await portal.getContract(contract.id)
+    assert.deepEqual([supplierName, version], ['Ventania Ltda.', contract.version])
+    assert.equal(history[0]?.detail, `Antes: ${input.supplierName}`)
+    assert.equal(history[0]?.authorName, user.name)
+    assert.equal(history.length, contract.history.length + 1)
+    assert.equal((await portal.listContracts({ query: 'ventania' })).totalCount, 1)
+    assert.equal((await portal.listContracts({ query: 'ventos do sul' })).totalCount, 0)
+  })
+
+  test('directory: an inspector cannot change people or companies', async () => {
+    const { portal, user } = await enterAs('fiscal')
+    const company = { name: 'Brisa Nova Ltda.', cnpj: '11222333000181' }
+    for (const attempt of [
+      () => portal.createSupplier(company),
+      () => portal.updateSupplier(1, company),
+      () => portal.deleteSupplier(1),
+      () => portal.updateUser(user.id, user),
+      () => portal.deleteUser(user.id),
+    ]) await assert.rejects(attempt(), failsAs('notFound'))
+  })
+
   test('create and update: refuse dates before today, but keep the ones already saved', async () => {
     const { portal, today } = await enterAs('gestor')
     const input = await buildInput(portal, today)

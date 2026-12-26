@@ -2,7 +2,7 @@
 
 API e banco de dados do portal da Prefeitura de Serra Clara (fictícia), que acompanha contratos públicos do cadastro ao encerramento. A interface fica em outro repositório, `portal-virgente`.
 
-A API responde a tudo o que a interface usa: login, painel, busca, cadastro com PDF, aditivos, ocorrências, encerramento e usuários.
+A API responde a tudo o que a interface usa: login, painel, busca, cadastro com PDF, aditivos, ocorrências, encerramento, empresas e usuários.
 
 ## Como instalar
 
@@ -39,6 +39,8 @@ npm run db:migrate
 npm run db:seed
 npm start
 ```
+
+Já tinha a API instalada? Rode `npm run db:migrate` de novo a cada atualização, antes de ligá-la.
 
 A API fica em <http://127.0.0.1:3333>. Confira com `curl http://127.0.0.1:3333/health`, que responde `{"status":"ok"}`.
 
@@ -79,10 +81,13 @@ Estas regras valem mesmo que o código da API tenha um erro:
 - O término é depois do início, e o valor é maior que zero.
 - Perfil, tipo de aditivo e gravidade só aceitam os valores previstos.
 - Aditivos, ocorrências e histórico só aceitam inclusão. Alterar ou apagar é recusado.
+- Uma empresa com contrato não pode ser apagada.
+
+A pessoa apagada recebe uma data em `deleted_at` e perde o acesso, mas a linha fica no banco. Os aditivos, as ocorrências e o histórico precisam continuar mostrando quem os registrou.
 
 A situação do contrato (ativo, vencido ou encerrado) não é gravada. Ela depende da data de hoje em Brasília e é calculada em cada consulta.
 
-As tabelas estão em [server/migrations/001_tables.sql](server/migrations/001_tables.sql).
+As tabelas estão em [server/migrations](server/migrations).
 
 ## Segurança
 

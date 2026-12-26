@@ -1,7 +1,9 @@
 export type Role = 'manager' | 'inspector'
 export type User = { id: number; name: string; email: string; role: Role }
-export type UserInput = Omit<User, 'id'> & { password: string }
+export type UserChanges = Omit<User, 'id'>
+export type UserInput = UserChanges & { password: string }
 export type Supplier = { id: number; name: string; cnpj: string }
+export type SupplierInput = Omit<Supplier, 'id'>
 export type Inspector = { id: number; name: string }
 
 export type ContractStatus = 'active' | 'overdue' | 'closed'

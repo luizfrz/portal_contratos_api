@@ -19,7 +19,8 @@ const signIn = (password: string, email = 'gestor@serraclara.test') => sendJson(
 
 test('every route that needs a session refuses who has none', async () => {
   const routes = ['GET /dashboard', 'GET /contracts', 'GET /contracts/1', 'GET /contracts/1/document', 'POST /contracts', 'PUT /contracts/1',
-    'POST /contracts/1/amendments', 'POST /contracts/1/occurrences', 'POST /contracts/1/closure', 'GET /suppliers', 'GET /suppliers/1', 'GET /inspectors', 'GET /users', 'POST /users']
+    'POST /contracts/1/amendments', 'POST /contracts/1/occurrences', 'POST /contracts/1/closure', 'GET /suppliers', 'GET /suppliers/1', 'GET /inspectors', 'GET /users', 'POST /users',
+    'POST /suppliers', 'PUT /suppliers/1', 'DELETE /suppliers/1', 'PUT /users/1', 'DELETE /users/1']
   for (const route of routes) {
     const [method, path] = route.split(' ')
     const response = await visit(api).send(`/api${path}`, method === 'GET' ? {} : sendJson(method, {}))
@@ -81,6 +82,21 @@ test('the inspector never reaches the contract of someone else', async () => {
   assert.equal((await inspector.portal.listContracts({ query: other.number })).totalCount, 0)
   const { rows } = await api.pool.query(`SELECT count(*) FROM contracts WHERE inspector_id = $1 AND closed_at IS NULL AND end_date >= $2`, [(await inspector.portal.getCurrentUser())?.id, TODAY])
   assert.equal((await inspector.portal.getDashboard({})).activeCount, rows[0].count)
+})
+
+test('deleting a person ends the session at once and keeps what they signed', async () => {
+  const fresh = await apis.start()
+  const { portal } = await enter(fresh, 'gestor')
+  const input = { name: 'Lia Campos', email: 'lia@serraclara.test', role: 'manager', password: 'k7wp-3mxd-9rtq' } as const
+  const person = await portal.createUser(input)
+  const other = visit(fresh)
+  await other.portal.signIn(input.email, input.password, 'manager')
+  const [{ id }] = (await portal.listContracts({ status: 'active' })).items
+  const { version } = await portal.getContract(id)
+  await other.portal.closeContract(id, { version, reason: 'Objeto entregue.' })
+  await portal.deleteUser(person.id)
+  assert.equal(await other.portal.getCurrentUser(), null)
+  assert.equal((await portal.getContract(id)).history[0].authorName, 'Lia Campos')
 })
 
 test('the PDF comes back identical, with safe headers and an accented name', async () => {

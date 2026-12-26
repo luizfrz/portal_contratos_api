@@ -13,6 +13,8 @@ function buildContractForm(data: ContractInput, document: File | null, version?:
 export function createHttpPortal(send: Send = (address, options) => fetch(address, options)): PortalService {
   const request = createRequester(send)
   const contract = (id: number) => `/api/contracts/${id}`
+  const supplier = (id: number) => `/api/suppliers/${id}`
+  const user = (id: number) => `/api/users/${id}`
   return {
     signIn: (email, password, role) => request('/api/session', sendJson('POST', { email, password, role })),
     getCurrentUser: () => request('/api/session'),
@@ -28,9 +30,14 @@ export function createHttpPortal(send: Send = (address, options) => fetch(addres
     addOccurrence: (id, input) => request(`${contract(id)}/occurrences`, sendJson('POST', input)),
     closeContract: (id, input) => request(`${contract(id)}/closure`, sendJson('POST', input)),
     searchSuppliers: (query) => request(withParams('/api/suppliers', { query })),
-    getSupplier: (id) => request(`/api/suppliers/${id}`),
+    getSupplier: (id) => request(supplier(id)),
+    createSupplier: (input) => request('/api/suppliers', sendJson('POST', input)),
+    updateSupplier: (id, input) => request(supplier(id), sendJson('PUT', input)),
+    deleteSupplier: (id) => request(supplier(id), { method: 'DELETE' }),
     listInspectors: () => request('/api/inspectors'),
     listUsers: () => request('/api/users'),
     createUser: (input) => request('/api/users', sendJson('POST', input)),
+    updateUser: (id, input) => request(user(id), sendJson('PUT', input)),
+    deleteUser: (id) => request(user(id), { method: 'DELETE' }),
   }
 }

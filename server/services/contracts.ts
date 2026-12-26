@@ -7,14 +7,15 @@ import { dateInBrasilia } from '../../src/domain/dates.ts'
 import { findAmendmentErrors, findClosureErrors, findContractErrors, findOccurrenceErrors, type FieldErrors } from '../../src/domain/schemas.ts'
 import type { AmendmentInput, ClosureInput, Contract, ContractInput, OccurrenceInput, User } from '../../src/domain/types.ts'
 import {
-  createFieldsError, findDocumentErrors, findLockedFieldErrors, INSPECTOR_MISSING, NUMBER_TAKEN, rejectClosedContract, rejectInvalidFields, rejectOutdatedVersion,
+  createFieldsError, createSupplierNotFoundError, findDocumentErrors, findLockedFieldErrors, INSPECTOR_MISSING, NUMBER_TAKEN, rejectClosedContract, rejectInvalidFields, rejectOutdatedVersion,
 } from '../../src/services/guards.ts'
 import { transact } from '../database/connect.ts'
 import { isNumberTaken, lockContract } from '../queries/contract-read.ts'
 import {
-  ensureSupplier, insertAmendment, insertContract, insertHistoryEntry, insertOccurrence, saveDocument, updateContract,
+  insertAmendment, insertContract, insertHistoryEntry, insertOccurrence, saveDocument, updateContract,
 } from '../queries/contract-write.ts'
-import { findInspector } from '../queries/directory.ts'
+import { ensureSupplier } from '../queries/supplier-write.ts'
+import { lockInspector } from '../queries/users.ts'
 import type { Context } from './context.ts'
 import { getContract } from './contract-reading.ts'
 
@@ -50,7 +51,7 @@ function changeContract(context: Context, { user, id, version }: Target, change:
 }
 
 async function resolveParties(client: PoolClient, { data, ownId }: { data: ContractInput; ownId?: number }, errors: FieldErrors): Promise<ContractParties> {
-  const inspector = await findInspector(client, data.inspectorId)
+  const inspector = await lockInspector(client, data.inspectorId)
   rejectInvalidFields({
     ...errors,
     ...((await isNumberTaken(client, data.number, ownId)) && NUMBER_TAKEN),
@@ -58,6 +59,7 @@ async function resolveParties(client: PoolClient, { data, ownId }: { data: Contr
   })
   if (!inspector) throw createFieldsError(INSPECTOR_MISSING)
   const supplier = await ensureSupplier(client, { name: data.supplierName.trim(), cnpj: normalizeCnpj(data.supplierCnpj) })
+  if (!supplier) throw createSupplierNotFoundError()
   return { inspector, supplier }
 }
 

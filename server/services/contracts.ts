@@ -1,23 +1,25 @@
 import type { PoolClient } from 'pg'
 import { normalizeCnpj } from '../../src/domain/cnpj.ts'
 import {
-  amendContract, buildContract, registerOccurrence, reviseContract, terminateContract, toContractFields, type Authorship, type ContractParties,
+  amendContract, buildContract, registerOccurrence, reviseContract, signDocument, terminateContract, toContractFields, type Authorship, type ContractParties,
 } from '../../src/domain/contract-changes.ts'
 import { dateInBrasilia } from '../../src/domain/dates.ts'
-import { findAmendmentErrors, findClosureErrors, findContractErrors, findOccurrenceErrors, type FieldErrors } from '../../src/domain/schemas.ts'
-import type { AmendmentInput, ClosureInput, Contract, ContractInput, OccurrenceInput, User } from '../../src/domain/types.ts'
+import { describeDocument } from '../../src/domain/documents.ts'
+import { findAmendmentErrors, findClosureErrors, findContractErrors, findOccurrenceErrors, findSignatureErrors, type FieldErrors } from '../../src/domain/schemas.ts'
+import type { AmendmentInput, ClosureInput, Contract, ContractInput, OccurrenceInput, SignatureInput, User } from '../../src/domain/types.ts'
 import {
-  createFieldsError, createSupplierNotFoundError, findDocumentErrors, findLockedFieldErrors, INSPECTOR_MISSING, NUMBER_TAKEN, rejectClosedContract, rejectInvalidFields, rejectOutdatedVersion,
+  createFieldsError, createSupplierNotFoundError, findDocumentErrors, findLockedFieldErrors, INSPECTOR_MISSING, NUMBER_TAKEN, rejectClosedContract, rejectInvalidFields, rejectOutdatedVersion, rejectUnsignableDocument,
 } from '../../src/services/guards.ts'
 import { transact } from '../database/connect.ts'
 import { isNumberTaken, lockContract } from '../queries/contract-read.ts'
 import {
-  insertAmendment, insertContract, insertHistoryEntry, insertOccurrence, saveDocument, updateContract,
+  insertAmendment, insertContract, insertDocumentSignature, insertHistoryEntry, insertOccurrence, saveDocument, updateContract,
 } from '../queries/contract-write.ts'
 import { ensureSupplier } from '../queries/supplier-write.ts'
 import { lockInspector } from '../queries/users.ts'
 import type { Context } from './context.ts'
 import { getContract } from './contract-reading.ts'
+import { confirmPassword } from './session.ts'
 
 type Change = (contract: Contract, authorship: Authorship, client: PoolClient) => Contract | Promise<Contract>
 type Target = { user: User; id: number; version?: number }
@@ -35,6 +37,7 @@ async function saveChanges(client: PoolClient, [before, after]: [Contract, Contr
   const added = <Item>(list: (contract: Contract) => Item[]) => list(after).slice(0, list(after).length - list(before).length)
   for (const amendment of added(({ amendments }) => amendments)) await insertAmendment(client, signature, amendment)
   for (const occurrence of added(({ occurrences }) => occurrences)) await insertOccurrence(client, signature, occurrence)
+  for (const documentSignature of added(({ signatures }) => signatures)) await insertDocumentSignature(client, signature, documentSignature)
   for (const entry of added(({ history }) => history)) await insertHistoryEntry(client, signature, entry)
 }
 
@@ -89,7 +92,7 @@ export function reviseContractData(context: Context, target: Target, { data, doc
     if (document) await storeDocument(client, contract.id, document)
     const revision = {
       ...toContractFields(data, parties),
-      document: document ? { name: document.name, sizeInBytes: document.size } : contract.document,
+      document: document ? await describeDocument(document) : contract.document,
     }
     return reviseContract(contract, revision, authorship)
   })
@@ -106,6 +109,15 @@ export const addOccurrence = (context: Context, target: Target, input: Occurrenc
     rejectInvalidFields(findOccurrenceErrors(contract, input, dateInBrasilia(context.now())))
     return registerOccurrence(contract, input, authorship)
   })
+
+export async function addSignature(context: Context, { ip, ...target }: Target & { ip: string }, input: SignatureInput): Promise<Contract> {
+  rejectInvalidFields(findSignatureErrors(input, target.user.name))
+  await confirmPassword(context, target.user, { password: input.password, ip })
+  return changeContract(context, { ...target, version: input.version }, (contract, authorship) => {
+    rejectUnsignableDocument(contract, target.user.id)
+    return signDocument(contract, { user: target.user, mark: input.mark }, authorship)
+  })
+}
 
 export const closeContract = (context: Context, target: Target, input: ClosureInput) =>
   changeContract(context, { ...target, version: input.version }, (contract, authorship) => {

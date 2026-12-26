@@ -1,5 +1,7 @@
 export type Role = 'manager' | 'inspector'
 export type User = { id: number; name: string; email: string; role: Role }
+export type CurrentUser = User & { mustChangePassword: boolean }
+export type PasswordChange = { currentPassword: string; password: string }
 export type UserChanges = Omit<User, 'id'>
 export type UserInput = UserChanges & { password: string }
 export type Supplier = { id: number; name: string; cnpj: string }
@@ -71,6 +73,17 @@ export type Occurrence = {
   authorName: string
   createdAt: string
 }
+export type ContractDocument = { name: string; sizeInBytes: number; sha256: string }
+export type SignatureMark = { kind: 'drawn' | 'typed'; content: string }
+export type DocumentSignature = {
+  id: number
+  mark: SignatureMark
+  documentSha256: string
+  authorId: number
+  authorRole: Role
+  authorName: string
+  createdAt: string
+}
 export type HistoryEntry = { id: number; action: string; detail: string; authorName: string; createdAt: string }
 
 export type Contract = ContractSummary & {
@@ -80,7 +93,8 @@ export type Contract = ContractSummary & {
   initialEndDate: string
   closureReason: string | null
   version: number
-  document: { name: string; sizeInBytes: number } | null
+  document: ContractDocument | null
+  signatures: DocumentSignature[]
   amendments: Amendment[]
   occurrences: Occurrence[]
   history: HistoryEntry[]
@@ -99,4 +113,5 @@ export type ContractInput = {
 export type ContractUpdate = { version: number; data: ContractInput; document: File | null }
 export type AmendmentInput = AmendmentChange & { version: number; justification: string }
 export type OccurrenceInput = { severity: Severity; occurredOn: string; description: string }
+export type SignatureInput = { version: number; mark: SignatureMark; password: string }
 export type ClosureInput = { version: number; reason: string }

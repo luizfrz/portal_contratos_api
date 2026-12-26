@@ -11,6 +11,7 @@ export type MockDatabase = {
   currentUserId: number | null
   // shortcut: plain text and only for registered users, because this sign-in is a simulation; the API must hash.
   passwords?: Record<number, string>
+  provisionalUserIds?: number[]
 }
 export type DatabaseStorage = Pick<Storage, 'getItem' | 'setItem'>
 export type DatabaseStore = { read(): MockDatabase; write(database: MockDatabase): void }

@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { ContractInput } from '../../src/domain/types.ts'
+import type { ContractInput, User } from '../../src/domain/types.ts'
 import { addDays } from '../../src/domain/dates.ts'
 import type { PortalService, ServiceErrorKind } from '../../src/services/types.ts'
 
 const PDF = new File(['%PDF-1.7 demo'], 'contrato.pdf', { type: 'application/pdf' })
 const PASSWORD = 'any password'
+const PROVISIONAL_PASSWORD = 'k7wp-3mxd-9rtq'
+const OWN_PASSWORD = 'uma frase que é minha'
+const MARK = { kind: 'drawn', content: 'M10 20L30 40L50 20M60 60L60 60' } as const
 const JUSTIFICATION = 'Continuidade do serviço até a nova licitação.'
 
 const failsAs = (kind: ServiceErrorKind, field?: string) => (error: unknown) => {
@@ -13,6 +16,11 @@ const failsAs = (kind: ServiceErrorKind, field?: string) => (error: unknown) => 
   assert.equal(error.kind, kind)
   if (field) assert.ok(Object.hasOwn(error.fields as object, field), `missing error for ${field}`)
   return true
+}
+
+export async function enterFirstTime(portal: PortalService, { email, role }: Pick<User, 'email' | 'role'>) {
+  await portal.signIn(email, PROVISIONAL_PASSWORD, role)
+  await portal.changePassword({ currentPassword: PROVISIONAL_PASSWORD, password: OWN_PASSWORD })
 }
 
 export function describePortalService(createPortal: () => PortalService | Promise<PortalService>) {
@@ -64,7 +72,7 @@ export function describePortalService(createPortal: () => PortalService | Promis
 
   test('users: a new inspector signs in and becomes available for contracts', async () => {
     const { portal } = await enterAs('gestor')
-    const input = { name: 'Lia Campos', email: ' Lia.Campos@serraclara.test ', role: 'inspector', password: 'k7wp-3mxd-9rtq' } as const
+    const input = { name: 'Lia Campos', email: ' Lia.Campos@serraclara.test ', role: 'inspector', password: PROVISIONAL_PASSWORD } as const
     const user = await portal.createUser(input)
     assert.ok(!('password' in user))
     assert.equal(user.email, 'lia.campos@serraclara.test')
@@ -74,14 +82,85 @@ export function describePortalService(createPortal: () => PortalService | Promis
     await assert.rejects(portal.createUser({ ...input, name: '', email: 'lia' }), failsAs('validation', 'name'))
     await assert.rejects(portal.createUser({ ...input, email: 'outra@serraclara.test', password: '1234567' }), failsAs('validation', 'password'))
     await assert.rejects(portal.signIn(user.email, PASSWORD, 'inspector'), failsAs('validation'))
-    assert.deepEqual(await portal.signIn(user.email, input.password, 'inspector'), user)
+    await enterFirstTime(portal, user)
+    assert.deepEqual(await portal.getCurrentUser(), { ...user, mustChangePassword: false })
     await assert.rejects(portal.listUsers(), failsAs('notFound'))
     await assert.rejects(portal.createUser({ ...input, email: 'outra@serraclara.test' }), failsAs('notFound'))
   })
 
+  test('users: the password chosen by the manager only serves to create another one', async () => {
+    const { portal, today } = await enterAs('gestor')
+    const input = await buildInput(portal, today)
+    const person = await portal.createUser({ name: 'Lia Campos', email: 'lia@serraclara.test', role: 'manager', password: PROVISIONAL_PASSWORD })
+    assert.deepEqual(await portal.signIn(person.email, PROVISIONAL_PASSWORD, 'manager'), { ...person, mustChangePassword: true })
+    for (const attempt of [
+      () => portal.getDashboard({}),
+      () => portal.createContract(input, PDF),
+      () => portal.signDocument(1, { version: 1, mark: MARK, password: PROVISIONAL_PASSWORD }),
+      () => portal.listUsers(),
+    ]) await assert.rejects(attempt(), failsAs('validation'))
+    const change = { currentPassword: PROVISIONAL_PASSWORD, password: OWN_PASSWORD }
+    await assert.rejects(portal.changePassword({ ...change, currentPassword: 'wrong password' }), failsAs('validation', 'currentPassword'))
+    await assert.rejects(portal.changePassword({ ...change, password: PROVISIONAL_PASSWORD }), failsAs('validation', 'password'))
+    await assert.rejects(portal.changePassword({ ...change, password: '1234567' }), failsAs('validation', 'password'))
+    assert.equal((await portal.getCurrentUser())?.mustChangePassword, true)
+    await portal.changePassword(change)
+    assert.ok((await portal.getDashboard({})).today)
+    await portal.signOut()
+    await assert.rejects(portal.changePassword(change), failsAs('session'))
+    await assert.rejects(portal.signIn(person.email, PROVISIONAL_PASSWORD, 'manager'), failsAs('validation'))
+    assert.deepEqual(await portal.signIn(person.email, OWN_PASSWORD, 'manager'), { ...person, mustChangePassword: false })
+  })
+
+  test('signature: needs the own password, happens once per PDF and stays tied to that PDF', async () => {
+    const { portal, today } = await enterAs('gestor')
+    const password = OWN_PASSWORD
+    const signer = await portal.createUser({ name: 'Lia Campos', email: 'lia@serraclara.test', role: 'manager', password: PROVISIONAL_PASSWORD })
+    await enterFirstTime(portal, signer)
+    const input = await buildInput(portal, today)
+    const { id, version, document, history } = await portal.createContract(input, PDF)
+    assert.equal(document?.sha256, '3a0104d0b2c88659f633f3714bdb0843cd4e31bec4b0d935cf5907ab80a7c1b8')
+    await assert.rejects(portal.signDocument(id, { version, mark: MARK, password: '' }), failsAs('validation', 'password'))
+    await assert.rejects(portal.signDocument(id, { version, mark: { kind: 'drawn', content: '' }, password }), failsAs('validation', 'mark'))
+    await assert.rejects(portal.signDocument(id, { version, mark: { kind: 'typed', content: ' ' }, password }), failsAs('validation', 'mark'))
+    await assert.rejects(portal.signDocument(id, { version, mark: { kind: 'typed', content: 'Prefeito Municipal' }, password }), failsAs('validation', 'mark'))
+    await assert.rejects(portal.signDocument(id, { version, mark: MARK, password: 'wrong password' }), failsAs('validation', 'password'))
+    await assert.rejects(portal.signDocument(id, { version: version + 1, mark: MARK, password }), failsAs('conflict'))
+    assert.deepEqual((await portal.getContract(id)).signatures, [])
+
+    const signed = await portal.signDocument(id, { version, mark: MARK, password })
+    const [signature] = signed.signatures
+    assert.ok(signature?.createdAt)
+    assert.deepEqual(signature.mark, MARK)
+    assert.deepEqual([signature.documentSha256, signature.authorId, signature.authorRole, signature.authorName], [document.sha256, signer.id, 'manager', 'Lia Campos'])
+    assert.equal(signed.version, version)
+    assert.deepEqual([signed.history.length, signed.history[0]?.action], [history.length + 1, 'PDF assinado eletronicamente.'])
+    await assert.rejects(portal.signDocument(id, { version, mark: MARK, password }), failsAs('validation'))
+
+    const otherPdf = new File(['%PDF-1.7 other'], 'novo.pdf', { type: 'application/pdf' })
+    const replaced = await portal.updateContract(id, { version, data: input, document: otherPdf })
+    assert.notEqual(replaced.document?.sha256, replaced.signatures[0]?.documentSha256)
+    const again = await portal.signDocument(id, { version: replaced.version, mark: { kind: 'typed', content: ' lia  campos ' }, password })
+    assert.deepEqual(again.signatures[0]?.mark, { kind: 'typed', content: 'lia  campos' })
+    assert.deepEqual(again.signatures.map(({ documentSha256 }) => documentSha256), [replaced.document?.sha256, document.sha256])
+    await portal.closeContract(id, { version: again.version, reason: 'Objeto entregue.' })
+    await assert.rejects(portal.signDocument(id, { version: again.version + 1, mark: MARK, password }), failsAs('validation'))
+  })
+
+  test('signature: an inspector signs only the own contracts', async () => {
+    const { portal: managerPortal } = await enterAs('gestor')
+    const { portal, user } = await enterAs('fiscal')
+    const mine = (await portal.listContracts({ status: 'active' })).items[0]!
+    const { version } = await portal.getContract(mine.id)
+    const { signatures } = await portal.signDocument(mine.id, { version, mark: MARK, password: PASSWORD })
+    assert.deepEqual([signatures[0]?.authorName, signatures[0]?.authorRole], [user.name, 'inspector'])
+    const other = (await managerPortal.listContracts({ status: 'active' })).items.find(({ inspectorName }) => inspectorName !== user.name)!
+    await assert.rejects(portal.signDocument(other.id, { version: 1, mark: MARK, password: PASSWORD }), failsAs('notFound'))
+  })
+
   test('users: a manager edits and deletes people, but never the ones still in charge of a contract', async () => {
     const { portal, user: manager } = await enterAs('gestor')
-    const password = 'k7wp-3mxd-9rtq'
+    const password = PROVISIONAL_PASSWORD
     const person = await portal.createUser({ name: 'Lia Campos', email: 'lia@serraclara.test', role: 'inspector', password })
     const changes = { name: ' Lia Campos Reis ', email: ' Lia.Reis@serraclara.test ', role: 'manager' } as const
     const updated = await portal.updateUser(person.id, changes)
@@ -105,7 +184,7 @@ export function describePortalService(createPortal: () => PortalService | Promis
     await assert.rejects(portal.deleteUser(person.id), failsAs('notFound'))
     await assert.rejects(portal.signIn(updated.email, password, 'manager'), failsAs('validation'))
     const returning = await portal.createUser({ ...updated, password })
-    assert.deepEqual(await portal.signIn(updated.email, password, 'manager'), returning)
+    assert.deepEqual(await portal.signIn(updated.email, password, 'manager'), { ...returning, mustChangePassword: true })
   })
 
   test('suppliers: a manager registers, edits and deletes a company without contracts', async () => {

@@ -35,7 +35,7 @@ export async function seed(client: ClientBase, today: string, password: string):
     const { rowCount } = await client.query('SELECT FROM users LIMIT 1')
     if (rowCount) throw new Error('O banco já tem dados. Os exemplos só entram em um banco vazio.')
     const userIds: Ids = new Map()
-    for (const user of users) userIds.set(user.name, (await insertUser(client, user, await hashPassword(password))).id)
+    for (const user of users) userIds.set(user.name, (await insertUser(client, { ...user, passwordHash: await hashPassword(password), mustChangePassword: false })).id)
     const supplierIds: Ids = new Map()
     for (const supplier of suppliers) supplierIds.set(supplier.cnpj, (await insertSupplier(client, supplier)).id)
     for (const contract of contracts) await seedContract(client, contract, { userIds, supplierIds })

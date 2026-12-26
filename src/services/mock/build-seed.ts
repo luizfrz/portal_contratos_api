@@ -64,6 +64,7 @@ function registerSeed(seed: SeedContract, id: number, today: string): Contract {
   return {
     ...contract,
     document: {
+      sha256: seed.sequence.padStart(64, '0'),
       name: `contrato-${number.replace('/', '-')}.pdf`,
       sizeInBytes: MINIMUM_DOCUMENT_BYTES + Number(seed.sequence) * BYTES_PER_SEQUENCE,
     },

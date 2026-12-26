@@ -53,6 +53,46 @@ A API fica em <http://127.0.0.1:3333>. Confira com `curl http://127.0.0.1:3333/h
 
 Depois de reiniciar o computador, ligue o banco de novo com `podman start portal-db`.
 
+## Publicar na Vercel
+
+A API e a interface são dois projetos na Vercel, um para cada repositório. O banco fica no [Neon](https://neon.com).
+
+**1. Prepare o banco.** Crie um projeto no Neon com PostgreSQL 17, na região São Paulo, a mesma das funções. Em **Connect**, copie o endereço de conexão. Ele pode vir com `-pooler`: a API usa a conexão direta de qualquer forma.
+
+Na pasta da API, crie o arquivo `.env.neon`, que fica fora do Git:
+
+```bash
+DATABASE_URL='postgresql://...'
+SEED_PASSWORD='uma-senha-só-para-a-demonstração'
+```
+
+Depois crie as tabelas e grave os exemplos:
+
+```bash
+npm run neon:migrate
+npm run neon:seed
+```
+
+O `.env` continua apontando para o seu banco local.
+
+**2. Importe este repositório na Vercel** e cadastre as variáveis antes de publicar:
+
+| Variável | Valor |
+| --- | --- |
+| `DATABASE_URL` | O mesmo endereço do passo 1 |
+| `PORTAL_ORIGIN` | O endereço de produção da interface, como `https://seu-portal.vercel.app` |
+| `PORTAL_SECRET` | Um texto aleatório, gerado com `openssl rand -hex 32`. Use o mesmo na interface |
+
+Não cadastre `SEED_PASSWORD`, `HOST` nem `PORT`. Confira em `https://sua-api.vercel.app/health`.
+
+**3. Importe a interface**, com `API_URL` igual ao endereço de produção da API e o mesmo `PORTAL_SECRET`. Se o endereço dela ficar diferente do que está em `PORTAL_ORIGIN`, corrija a variável e publique a API de novo, senão a entrada é recusada.
+
+A cada migração nova, rode `npm run neon:migrate` antes de publicar a API.
+
+**4. Teste o bloqueio de senha.** Erre a senha do fiscal cinco vezes em uma rede e entre com a senha certa por outra, como a do celular. Se a segunda também for bloqueada, o IP real não está chegando: confira o `PORTAL_SECRET` nos dois projetos. Sem ele, todos podem contar como um IP só, e cinco erros de qualquer pessoa bloqueiam aquele e-mail para todos por 15 minutos.
+
+**Tenha um segundo gestor** com um e-mail que não apareça na tela de entrada. Cinquenta erros vindos de endereços diferentes ainda bloqueiam um e-mail, e o de demonstração é público.
+
 ## Comandos
 
 | Comando | O que faz |
@@ -61,6 +101,7 @@ Depois de reiniciar o computador, ligue o banco de novo com `podman start portal
 | `npm run dev` | Liga a API e reinicia a cada mudança no código |
 | `npm run db:migrate` | Aplica as migrações que faltam. Pode ser repetido |
 | `npm run db:seed` | Grava os dados de exemplo. Só aceita um banco vazio |
+| `npm run neon:migrate` e `npm run neon:seed` | Fazem o mesmo no banco do Neon, com o `.env.neon` |
 | `npm test` | Roda todos os testes, por HTTP e em um PostgreSQL real |
 | `npm run test:requests` | Roda só a validação das requisições e a segurança |
 | `npm run test:server` | Liga a API de teste usada pelos testes de tela da interface |
@@ -80,8 +121,9 @@ Estas regras valem mesmo que o código da API tenha um erro:
 - Número de contrato, e-mail e CNPJ não se repetem. O número não diferencia maiúscula de minúscula.
 - O término é depois do início, e o valor é maior que zero.
 - Perfil, tipo de aditivo e gravidade só aceitam os valores previstos.
-- Aditivos, ocorrências e histórico só aceitam inclusão. Alterar ou apagar é recusado.
+- Aditivos, ocorrências, histórico e assinaturas só aceitam inclusão. Alterar ou apagar é recusado.
 - Uma empresa com contrato não pode ser apagada.
+- O SHA-256 de cada PDF é calculado pelo próprio banco, e cada pessoa assina o mesmo PDF uma vez só.
 
 A pessoa apagada recebe uma data em `deleted_at` e perde o acesso, mas a linha fica no banco. Os aditivos, as ocorrências e o histórico precisam continuar mostrando quem os registrou.
 
@@ -94,7 +136,11 @@ As tabelas estão em [server/migrations](server/migrations).
 - A senha é guardada com `scrypt` e sal próprio. A sessão dura 8 horas, em um cookie que o código da página não consegue ler, e o banco guarda só o hash dela.
 - Cinco senhas erradas seguidas bloqueiam a entrada daquele e-mail, naquele endereço IP, por 15 minutos.
 - O perfil é conferido no servidor, dentro da consulta. O fiscal recebe "não encontrado" para o contrato de outro, inclusive no PDF.
-- O PDF é reconhecido pelo conteúdo, não pelo nome, e vai até 15 MB.
+- Assinar o PDF pede a senha de novo, e os erros contam no mesmo bloqueio da entrada. É uma assinatura interna, sem certificado ICP-Brasil.
+- A senha dada por quem cadastra só serve para a pessoa criar a dela. Até lá, a API recusa todo o resto, e a troca encerra as outras sessões.
+- A assinatura digitada precisa ter o nome do cadastro, sem diferenciar acento nem maiúscula.
+- O IP que o portal informa só vale com o `PORTAL_SECRET`.
+- O PDF é reconhecido pelo conteúdo, não pelo nome, e vai até 4 MB, porque a Vercel recusa pedidos acima de 4,5 MB.
 
 ## Velocidade medida
 
@@ -138,6 +184,6 @@ Mediana de 9 repetições de cada consulta, uma por vez, com 50 mil contratos, e
 
 ## O que falta
 
-- [ ] Publicação. O endereço IP de quem entra só é confiável quando o encaminhamento vem da mesma máquina: ajuste `trustProxy` em `server/app.ts` conforme a hospedagem
+- [ ] Publicação na Vercel, com o passo a passo acima
 - [ ] Teste de carga com 200 conexões
-- [ ] Trocar e recuperar a senha. O gestor que cadastra uma pessoa conhece a senha dela
+- [ ] Trocar a senha depois do primeiro acesso e recuperar a senha esquecida

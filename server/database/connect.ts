@@ -20,17 +20,21 @@ export function requireEnv(name: string): string {
   return value
 }
 
-export const createPool = (connectionString: string) =>
+// O Neon mostra por padrão a conexão compartilhada, que não garante os limites de tempo definidos abaixo.
+export const toDirectUrl = (url: string) => url.replace(/-pooler(?=\.[^/@]*neon\.tech)/, '')
+
+export const createPool = (url: string) =>
   new pg.Pool({
-    connectionString,
-    max: 20,
+    connectionString: toDirectUrl(url),
+    // shortcut: cada instância da Vercel abre o próprio grupo; reveja se o banco aceitar menos de 100 conexões.
+    max: 10,
     connectionTimeoutMillis: 5_000,
     statement_timeout: 10_000,
     idle_in_transaction_session_timeout: 15_000,
   })
 
 export async function withClient<Result>(url: string, run: (client: pg.Client) => Promise<Result>): Promise<Result> {
-  const client = new pg.Client({ connectionString: url })
+  const client = new pg.Client({ connectionString: toDirectUrl(url) })
   await client.connect()
   try {
     return await run(client)

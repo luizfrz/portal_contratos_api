@@ -1,11 +1,12 @@
 import type {
-  AmendmentInput, ClosureInput, Contract, ContractFilters, ContractInput, ContractPage, ContractUpdate,
-  Dashboard, DashboardFilters, Inspector, OccurrenceInput, Role, Supplier, SupplierInput, User, UserChanges, UserInput,
+  AmendmentInput, ClosureInput, Contract, ContractFilters, ContractInput, ContractPage, ContractUpdate, CurrentUser,
+  Dashboard, DashboardFilters, Inspector, OccurrenceInput, PasswordChange, Role, SignatureInput, Supplier, SupplierInput, User, UserChanges, UserInput,
 } from '@/domain/types'
 
 export interface SessionService {
-  signIn(email: string, password: string, role: Role): Promise<User>
-  getCurrentUser(): Promise<User | null>
+  signIn(email: string, password: string, role: Role): Promise<CurrentUser>
+  getCurrentUser(): Promise<CurrentUser | null>
+  changePassword(input: PasswordChange): Promise<void>
   signOut(): Promise<void>
 }
 export interface ContractReader {
@@ -19,6 +20,7 @@ export interface ContractWriter {
   updateContract(id: number, update: ContractUpdate): Promise<Contract>
   addAmendment(id: number, input: AmendmentInput): Promise<Contract>
   addOccurrence(id: number, input: OccurrenceInput): Promise<Contract>
+  signDocument(id: number, input: SignatureInput): Promise<Contract>
   closeContract(id: number, input: ClosureInput): Promise<Contract>
 }
 export interface DirectoryService {

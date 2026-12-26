@@ -1,16 +1,16 @@
-import type { User } from '../../src/domain/types.ts'
+import type { CurrentUser } from '../../src/domain/types.ts'
 import type { Queryable } from '../database/connect.ts'
 
 export const ATTEMPT_WINDOW_MINUTES = 15
 const ATTEMPT_WINDOW = `interval '${ATTEMPT_WINDOW_MINUTES} minutes'`
 
 export type NewSession = { tokenHash: Buffer; userId: number; hours: number }
-export type Account = User & { passwordHash: string }
+export type Account = CurrentUser & { passwordHash: string }
 type AttemptCounts = { byEmailAndIp: number; byEmail: number; byIp: number }
 
 export async function findAccount(database: Queryable, email: string): Promise<Account | undefined> {
   const { rows } = await database.query<Account>(
-    'SELECT id, name, email, role, password_hash AS "passwordHash" FROM users WHERE email = $1 AND deleted_at IS NULL',
+    'SELECT id, name, email, role, password_hash AS "passwordHash", must_change_password AS "mustChangePassword" FROM users WHERE email = $1 AND deleted_at IS NULL',
     [email],
   )
   return rows[0]
@@ -43,9 +43,9 @@ export async function insertSession(database: Queryable, { tokenHash, userId, ho
   ])
 }
 
-export async function findSessionUser(database: Queryable, tokenHash: Buffer): Promise<User | undefined> {
-  const { rows } = await database.query<User>(
-    `SELECT u.id, u.name, u.email, u.role FROM sessions s JOIN users u ON u.id = s.user_id
+export async function findSessionUser(database: Queryable, tokenHash: Buffer): Promise<CurrentUser | undefined> {
+  const { rows } = await database.query<CurrentUser>(
+    `SELECT u.id, u.name, u.email, u.role, u.must_change_password AS "mustChangePassword" FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.token_hash = $1 AND s.expires_at > now() AND u.deleted_at IS NULL`,
     [tokenHash],
   )
@@ -54,5 +54,8 @@ export async function findSessionUser(database: Queryable, tokenHash: Buffer): P
 
 export const deleteSession = (database: Queryable, tokenHash: Buffer) =>
   database.query('DELETE FROM sessions WHERE token_hash = $1', [tokenHash])
+
+export const deleteOtherSessions = (database: Queryable, userId: number, tokenHash: Buffer) =>
+  database.query('DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2', [userId, tokenHash])
 
 export const deleteUserSessions = (database: Queryable, userId: number) => database.query('DELETE FROM sessions WHERE user_id = $1', [userId])

@@ -1,8 +1,19 @@
+import { attachDatabasePool } from '@vercel/functions'
 import { buildApp } from '../app.ts'
 import { createPool, requireEnv } from '../database/connect.ts'
 
 const pool = createPool(requireEnv('DATABASE_URL'))
-const app = await buildApp({ pool, portalOrigin: requireEnv('PORTAL_ORIGIN'), now: () => new Date(), logger: true })
+// Sem efeito fora da Vercel, que congela a função e deixaria as conexões paradas abertas.
+attachDatabasePool(pool)
+const app = await buildApp({
+  pool,
+  portalOrigin: new URL(requireEnv('PORTAL_ORIGIN')).origin,
+  // A Vercel sobrescreve o cabeçalho com o endereço de quem chamou, então ele não pode ser forjado lá.
+  trustProxy: process.env.VERCEL ? true : 'loopback',
+  portalSecret: process.env.PORTAL_SECRET,
+  now: () => new Date(),
+  logger: true,
+})
 pool.on('error', (error) => app.log.error({ code: 'code' in error && error.code, stack: error.stack }, 'idle connection failed'))
 app.addHook('onClose', () => pool.end())
 

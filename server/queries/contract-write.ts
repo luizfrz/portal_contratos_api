@@ -1,6 +1,6 @@
 import type { ClientBase } from 'pg'
 import { buildSearchText } from '../../src/domain/search.ts'
-import type { Amendment, Contract, HistoryEntry, Occurrence } from '../../src/domain/types.ts'
+import type { Amendment, Contract, DocumentSignature, HistoryEntry, Occurrence } from '../../src/domain/types.ts'
 import type { StoredDocument } from './contract-read.ts'
 import { insertRow } from './insert-row.ts'
 
@@ -66,6 +66,15 @@ export const insertOccurrence = (client: ClientBase, signature: Signature, occur
     severity: occurrence.severity,
     occurred_on: occurrence.occurredOn,
     description: occurrence.description,
+  })
+
+export const insertDocumentSignature = (client: ClientBase, signature: Signature, { documentSha256, authorRole, mark, createdAt }: DocumentSignature) =>
+  insertRow(client, 'document_signatures', {
+    ...sign(signature, { createdAt }),
+    document_sha256: Buffer.from(documentSha256, 'hex'),
+    author_role: authorRole,
+    mark_kind: mark.kind,
+    mark_content: mark.content,
   })
 
 export const insertHistoryEntry = (client: ClientBase, signature: Signature, entry: HistoryEntry) =>

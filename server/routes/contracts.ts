@@ -2,10 +2,11 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Role } from '../../src/domain/types.ts'
 import { createContractNotFoundError } from '../../src/services/guards.ts'
 import { getContract, getDashboard, getDocument, listContracts } from '../services/contract-reading.ts'
-import { addAmendment, addOccurrence, closeContract, createContract, reviseContractData } from '../services/contracts.ts'
+import { readClientIp } from '../security/client-ip.ts'
+import { addAmendment, addOccurrence, addSignature, closeContract, createContract, reviseContractData } from '../services/contracts.ts'
 import type { Context } from '../services/context.ts'
 import { readContractForm } from './contract-form.ts'
-import { amendmentFormat, closureFormat, dashboardFormat, listFormat, occurrenceFormat, parse, parseId, versionFormat } from './formats.ts'
+import { amendmentFormat, closureFormat, dashboardFormat, listFormat, occurrenceFormat, parse, parseId, signatureFormat, versionFormat } from './formats.ts'
 import { requireSession } from './session.ts'
 
 type ContractRequest = FastifyRequest<{ Params: { id: string } }>
@@ -59,6 +60,11 @@ export function registerContractRoutes(app: FastifyInstance, context: Context): 
   app.post('/api/contracts/:id/occurrences', async (request: ContractRequest, reply) => {
     const target = await requireTarget(context, request, 'inspector')
     return reply.code(201).send(await addOccurrence(context, target, parse(occurrenceFormat, request.body)))
+  })
+  app.post('/api/contracts/:id/signatures', async (request: ContractRequest, reply) => {
+    const target = await requireTarget(context, request)
+    const input = parse(signatureFormat, request.body)
+    return reply.code(201).send(await addSignature(context, { ...target, ip: readClientIp(request, context.portalSecret) }, input))
   })
   app.post('/api/contracts/:id/closure', async (request: ContractRequest) => {
     const target = await requireTarget(context, request, 'manager')

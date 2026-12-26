@@ -12,11 +12,10 @@ import type { Context } from './services/context.ts'
 const MAX_JSON_BYTES = 64 * 1024
 const READING_METHODS = ['GET', 'HEAD']
 
-type AppOptions = Context & { portalOrigin: string; logger?: FastifyServerOptions['logger'] }
+type AppOptions = Context & { portalOrigin: string; trustProxy?: FastifyServerOptions['trustProxy']; logger?: FastifyServerOptions['logger'] }
 
-export async function buildApp({ portalOrigin, logger = false, ...context }: AppOptions): Promise<FastifyInstance> {
-  // shortcut: só confia no encaminhamento da própria máquina; ajuste ao publicar a API atrás de outro proxy.
-  const app = fastify({ logger, bodyLimit: MAX_JSON_BYTES, trustProxy: 'loopback' })
+export async function buildApp({ portalOrigin, trustProxy = 'loopback', logger = false, ...context }: AppOptions): Promise<FastifyInstance> {
+  const app = fastify({ logger, bodyLimit: MAX_JSON_BYTES, trustProxy })
   app.setErrorHandler(replyWithError)
   app.setNotFoundHandler(() => {
     throw new ServiceError('notFound', 'Endereço não encontrado.')

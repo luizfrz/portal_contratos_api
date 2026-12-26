@@ -9,8 +9,8 @@
     "noEmit": true,
     "skipLibCheck": true,
     "erasableSyntaxOnly": true,
-    "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": true,
     "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["server", "src", "tests"]
+  "include": ["index.ts", "server", "src", "tests"]
 }

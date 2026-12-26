@@ -14,11 +14,11 @@ export type Visitor = { send: Send; portal: PortalService }
 
 const ignoreConnectionsDroppedWithTheDatabase = () => {}
 
-export async function startApi(template: string, { now = () => new Date(`${TODAY}T12:00:00Z`), port = 0, portalOrigin = ORIGIN } = {}): Promise<Api> {
+export async function startApi(template: string, { now = () => new Date(`${TODAY}T12:00:00Z`), port = 0, portalOrigin = ORIGIN, portalSecret = undefined as string | undefined } = {}): Promise<Api> {
   const database = await createDatabase(template)
   const pool = createPool(database.url)
   pool.on('error', ignoreConnectionsDroppedWithTheDatabase)
-  const app = await buildApp({ pool, now, portalOrigin })
+  const app = await buildApp({ pool, now, portalOrigin, portalSecret })
   const address = await app.listen({ host: '127.0.0.1', port })
   return {
     address,

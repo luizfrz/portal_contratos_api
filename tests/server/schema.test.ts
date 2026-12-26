@@ -84,7 +84,7 @@ test('occurrences: refuses an unknown severity', async () => {
   await assert.rejects(insertion, failsWith(CHECK, 'occurrences_severity_check'))
 })
 
-for (const table of ['amendments', 'occurrences', 'history_entries']) {
+for (const table of ['amendments', 'occurrences', 'history_entries', 'document_signatures']) {
   test(`${table}: accepts only insertion`, async () => {
     await assert.rejects(database().query(`UPDATE ${table} SET author_id = author_id`), failsWith(RAISED))
     await assert.rejects(database().query(`DELETE FROM ${table}`), failsWith(RAISED))

@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { matchesQuery } from '../../src/domain/search.ts'
 import type { Contract, ContractInput } from '../../src/domain/types.ts'
 import { ServiceError } from '../../src/services/types.ts'
+import { enterFirstTime } from '../service/portal-contract.ts'
 import { createTestApis, enter, visit, type Api, type Visitor } from './api.ts'
 import { TODAY } from './database.ts'
 
@@ -33,6 +34,14 @@ test('ten equal amendments sent together are applied once', async () => {
   assert.deepEqual(countOutcomes(results), { saved: 1, conflict: 9 })
   const after = await portal.getContract(id)
   assert.deepEqual([after.valueInCents, after.amendments.length, after.version], [valueInCents + 100, amendments.length + 1, version + 1])
+})
+
+test('five equal signatures sent together are stored once', async () => {
+  const { portal } = await enter(await apis.start(), 'gestor')
+  const { version } = await portal.getContract(1)
+  const results = await Promise.allSettled(Array.from({ length: 5 }, () => portal.signDocument(1, { version, mark: { kind: 'typed', content: 'Marcos Tavares' }, password: 'any password' })))
+  assert.deepEqual(countOutcomes(results), { saved: 1, validation: 4 })
+  assert.equal((await portal.getContract(1)).signatures.length, 1)
 })
 
 test('an occurrence never enters after the closure', async () => {
@@ -72,7 +81,7 @@ test('two managers deleting each other never leave the portal without one', asyn
   const input = { name: 'Lia Campos', email: 'lia@serraclara.test', password: 'k7wp-3mxd-9rtq', role: 'manager' } as const
   const { id } = await first.portal.createUser(input)
   const second = visit(api)
-  await second.portal.signIn(input.email, input.password, 'manager')
+  await enterFirstTime(second.portal, input)
   const own = await first.portal.getCurrentUser()
   assert.ok(own)
   const results = await Promise.allSettled([first.portal.deleteUser(id), second.portal.deleteUser(own.id)])

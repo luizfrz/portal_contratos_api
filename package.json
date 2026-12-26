@@ -12,11 +12,14 @@
     "test:requests": "node --env-file-if-exists=.env --test --test-reporter=spec tests/server/requests.test.ts tests/server/security.test.ts",
     "test:server": "node --env-file-if-exists=.env tests/server/e2e-server.ts",
     "db:migrate": "node --env-file-if-exists=.env server/commands/migrate.ts",
-    "db:seed": "node --env-file-if-exists=.env server/commands/seed.ts"
+    "db:seed": "node --env-file-if-exists=.env server/commands/seed.ts",
+    "neon:migrate": "node --env-file=.env.neon server/commands/migrate.ts",
+    "neon:seed": "node --env-file=.env.neon server/commands/seed.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.6",
     "@fastify/multipart": "^10.1.10",
+    "@vercel/functions": "^4.0.8",
     "fastify": "^5.12.10",
     "pg": "^8.23.1",
     "zod": "^4.6.7"
@@ -29,6 +32,6 @@
     "typescript-eslint": "^8"
   },
   "engines": {
-    "node": ">=22.18"
+    "node": "^22.18.0"
   }
 }

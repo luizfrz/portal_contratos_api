@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { before, test } from 'node:test'
+import { MAX_PDF_BYTES } from '../../src/domain/documents.ts'
 import { sendJson } from '../../src/services/http/request.ts'
+import { enterFirstTime } from '../service/portal-contract.ts'
 import { createTestApis, enter, ORIGIN, visit, type Api, type Visitor } from './api.ts'
 import { PASSWORD, TODAY } from './database.ts'
 
@@ -19,8 +21,8 @@ const signIn = (password: string, email = 'gestor@serraclara.test') => sendJson(
 
 test('every route that needs a session refuses who has none', async () => {
   const routes = ['GET /dashboard', 'GET /contracts', 'GET /contracts/1', 'GET /contracts/1/document', 'POST /contracts', 'PUT /contracts/1',
-    'POST /contracts/1/amendments', 'POST /contracts/1/occurrences', 'POST /contracts/1/closure', 'GET /suppliers', 'GET /suppliers/1', 'GET /inspectors', 'GET /users', 'POST /users',
-    'POST /suppliers', 'PUT /suppliers/1', 'DELETE /suppliers/1', 'PUT /users/1', 'DELETE /users/1']
+    'POST /contracts/1/amendments', 'POST /contracts/1/occurrences', 'POST /contracts/1/closure', 'POST /contracts/1/signatures', 'GET /suppliers', 'GET /suppliers/1', 'GET /inspectors', 'GET /users', 'POST /users',
+    'POST /suppliers', 'PUT /suppliers/1', 'DELETE /suppliers/1', 'PUT /users/1', 'DELETE /users/1', 'PUT /session/password']
   for (const route of routes) {
     const [method, path] = route.split(' ')
     const response = await visit(api).send(`/api${path}`, method === 'GET' ? {} : sendJson(method, {}))
@@ -44,7 +46,7 @@ test('the cookie is protected, and the database keeps only the hash', async () =
   const token = cookie.split(';')[0].split('=')[1]
   const { rows } = await api.pool.query(`SELECT count(*) FROM sessions WHERE token_hash = sha256($1::bytea)`, [Buffer.from(token)])
   assert.equal(rows[0].count, 1)
-  assert.doesNotMatch(await response.text(), /password|hash/i)
+  assert.deepEqual(Object.keys(await response.json()), ['id', 'name', 'email', 'role', 'mustChangePassword'])
 })
 
 test('an expired session and a signed out session stop working', async () => {
@@ -69,6 +71,52 @@ test('the sixth wrong password in a row is blocked, and the right one waits too'
   assert.equal((await send('/api/session', signIn(PASSWORD))).status, 200)
 })
 
+test('creating the own password ends the sessions opened with the provisional one, and wrong tries are limited', async () => {
+  const fresh = await apis.start()
+  const input = { name: 'Lia Campos', email: 'lia@serraclara.test', role: 'inspector', password: 'k7wp-3mxd-9rtq' } as const
+  await (await enter(fresh, 'gestor')).portal.createUser(input)
+  const [creator, person] = [visit(fresh), visit(fresh)]
+  await creator.portal.signIn(input.email, input.password, input.role)
+  await enterFirstTime(person.portal, input)
+  assert.equal(await creator.portal.getCurrentUser(), null)
+  assert.ok((await person.portal.getDashboard({})).today)
+  const change = async () => (await person.send('/api/session/password', sendJson('PUT', { currentPassword: 'wrong password', password: 'another password' }))).json()
+  for (let attempt = 1; attempt <= 5; attempt++) assert.ok((await change()).fields.currentPassword)
+  assert.match((await change()).message, /^Muitas tentativas/)
+})
+
+test('the address sent by the portal counts only with the secret, so a stranger does not block the manager', async () => {
+  const portalSecret = 'secret shared with the portal'
+  const { send } = visit(await apis.start({ portalSecret }))
+  const signInFrom = async (address: string, { password = 'wrong password', secret = portalSecret } = {}) => {
+    const { headers, ...options } = signIn(password)
+    return send('/api/session', { ...options, headers: { ...(headers as object), 'X-Portal-Client-Ip': address, 'X-Portal-Secret': secret } })
+  }
+  for (let attempt = 1; attempt <= 6; attempt++) await signInFrom('203.0.113.9')
+  assert.match((await (await signInFrom('203.0.113.9', { password: PASSWORD })).json()).message, /^Muitas tentativas/)
+  assert.equal((await signInFrom('198.51.100.7', { password: PASSWORD })).status, 200)
+  const forge = async (attempt: number) => (await (await signInFrom(`198.51.100.${attempt}`, { secret: 'guess' })).json()).message
+  for (let attempt = 1; attempt <= 5; attempt++) assert.match(await forge(attempt), /^E-mail, senha/)
+  assert.match(await forge(6), /^Muitas tentativas/)
+})
+
+test('an address that is not an IP never breaks the sign in', async () => {
+  for (const address of ['lixo', '', 'fe80::1%eth0', '1.2.3.4, lixo']) {
+    const { headers, ...options } = signIn(PASSWORD)
+    const response = await visit(await apis.start()).send('/api/session', { ...options, headers: { ...(headers as object), 'X-Forwarded-For': address } })
+    assert.equal(response.status, 200, address)
+  }
+})
+
+test('signing also blocks after five wrong passwords, and the block leaves no signature', async () => {
+  const { portal, send } = await enter(await apis.start(), 'gestor')
+  const { version } = await portal.getContract(1)
+  const signAs = async (password: string) => (await send('/api/contracts/1/signatures', sendJson('POST', { version, mark: { kind: 'typed', content: 'Marcos Tavares' }, password }))).json()
+  for (let attempt = 1; attempt <= 5; attempt++) assert.ok((await signAs('wrong password')).fields.password)
+  assert.match((await signAs(PASSWORD)).message, /^Muitas tentativas/)
+  assert.deepEqual((await portal.getContract(1)).signatures, [])
+})
+
 test('the inspector never reaches the contract of someone else', async () => {
   const mine = await inspector.portal.listContracts({})
   const all = [...(await manager.portal.listContracts({})).items, ...(await manager.portal.listContracts({ page: 2 })).items]
@@ -90,7 +138,7 @@ test('deleting a person ends the session at once and keeps what they signed', as
   const input = { name: 'Lia Campos', email: 'lia@serraclara.test', role: 'manager', password: 'k7wp-3mxd-9rtq' } as const
   const person = await portal.createUser(input)
   const other = visit(fresh)
-  await other.portal.signIn(input.email, input.password, 'manager')
+  await enterFirstTime(other.portal, input)
   const [{ id }] = (await portal.listContracts({ status: 'active' })).items
   const { version } = await portal.getContract(id)
   await other.portal.closeContract(id, { version, reason: 'Objeto entregue.' })
@@ -115,17 +163,18 @@ test('the PDF comes back identical, with safe headers and an accented name', asy
   assert.match(contract.document?.name ?? '', /^licitação "?.*São João/)
 })
 
-test('a file of exactly 15 MB is accepted', async () => {
+test('a file of the maximum size is accepted', async () => {
   const contract = await manager.portal.getContract((await manager.portal.listContracts({ query: '901/2030' })).items[0].id)
-  const document = new File(['%PDF-', new Uint8Array(15 * 1024 * 1024 - 5)], 'cheio.pdf')
+  const document = new File(['%PDF-', new Uint8Array(MAX_PDF_BYTES - 5)], 'cheio.pdf')
   const updated = await manager.portal.updateContract(contract.id, { version: contract.version, data: contract, document })
-  assert.deepEqual(updated.document, { name: 'cheio.pdf', sizeInBytes: 15 * 1024 * 1024 })
+  assert.equal(updated.document?.name, 'cheio.pdf')
+  assert.equal(updated.document.sizeInBytes, MAX_PDF_BYTES)
   assert.equal(updated.history[0].detail, 'Mudou: PDF.')
 })
 
 test('a large upload without a session still receives the reason', async () => {
   const form = new FormData()
-  form.set('document', new File(['%PDF-', new Uint8Array(15 * 1024 * 1024 - 5)], 'cheio.pdf'))
+  form.set('document', new File(['%PDF-', new Uint8Array(MAX_PDF_BYTES - 5)], 'cheio.pdf'))
   const response = await visit(api).send('/api/contracts', { method: 'POST', body: form })
   assert.deepEqual([response.status, (await response.json()).kind], [401, 'session'])
 })

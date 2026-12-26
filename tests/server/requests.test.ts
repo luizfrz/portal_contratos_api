@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { before, test } from 'node:test'
+import { MAX_PDF_BYTES } from '../../src/domain/documents.ts'
 import type { Contract, ContractInput } from '../../src/domain/types.ts'
 import { sendJson } from '../../src/services/http/request.ts'
 import { createTestApis, enter, visit, type Api, type Visitor } from './api.ts'
@@ -89,7 +90,7 @@ test('POST /api/contracts: refuses unreadable forms and wrong files', async () =
   await assertRefused(await manager.send('/api/contracts', sendJson('POST', input)), [422, 'validation'])
   await assertRefused(await manager.send('/api/contracts', contractForm(undefined)), [422, 'validation'])
   await assertRefused(await manager.send('/api/contracts', contractForm('{"number":')), [422, 'validation'])
-  const files = [null, new File(['texto'], 'contrato.pdf', { type: 'application/pdf' }), new File([], 'contrato.pdf'), new File(['%PDF-', new Uint8Array(15 * 1024 * 1024)], 'grande.pdf')]
+  const files = [null, new File(['texto'], 'contrato.pdf', { type: 'application/pdf' }), new File([], 'contrato.pdf'), new File(['%PDF-', new Uint8Array(MAX_PDF_BYTES)], 'grande.pdf')]
   for (const document of files) await assertRefused(await manager.send('/api/contracts', contractForm(input, { document })), [422, 'validation', 'document'])
 })
 
@@ -139,6 +140,27 @@ test('POST closure: needs version and reason', async () => {
   await assertRefused(await close({ version: open.version, reason: 'ok' }), [422, 'validation', 'reason'])
   await assertRefused(await close({ version: open.version }), [422, 'validation', 'reason'])
   await assertRefused(await close({ reason: 'Objeto entregue.' }), [422, 'validation', 'version'])
+})
+
+test('POST signatures: needs version, password and a mark that only draws or writes a name', async () => {
+  const right = { version: open.version, password: 'any password', mark: { kind: 'typed', content: 'Marcos Tavares' } }
+  const drawn = (content: string) => ({ kind: 'drawn', content })
+  const wrong: [string, unknown][] = [
+    ['version', undefined], ['password', undefined], ['password', ''], ['mark', undefined], ['mark', { kind: 'photo', content: 'x' }], ['mark', { kind: 'typed', content: ' ' }],
+    ['mark', { kind: 'typed', content: 'x'.repeat(201) }], ['mark', drawn('')], ['mark', drawn('M1 1')], ['mark', drawn('M1 1L2 2"><script>')], ['mark', drawn(`M1 1${'L2 2'.repeat(5_000)}`)],
+  ]
+  const send = (id: number, data: object) => manager.send(`/api/contracts/${id}/signatures`, sendJson('POST', data))
+  for (const [field, value] of wrong) await assertRefused(await send(open.id, { ...right, [field]: value }), [422, 'validation', field])
+  await assertRefused(await send(99_999, right), [404, 'notFound'])
+  assert.deepEqual((await manager.portal.getContract(open.id)).signatures, [])
+})
+
+test('PUT /api/session/password: refuses each wrong field', async () => {
+  const right = { currentPassword: 'any password', password: 'another password' }
+  const wrong: [string, unknown][] = [
+    ['currentPassword', undefined], ['currentPassword', ''], ['currentPassword', 1], ['password', undefined], ['password', '1234567'], ['password', 'x'.repeat(129)], ['password', right.currentPassword],
+  ]
+  for (const [field, value] of wrong) await assertRefused(await manager.send('/api/session/password', sendJson('PUT', { ...right, [field]: value })), [422, 'validation', field])
 })
 
 test('POST /api/users: refuses each wrong field', async () => {

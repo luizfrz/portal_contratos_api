@@ -17,7 +17,7 @@ const toFields = ({ name, email, role }: UserChanges): UserChanges => ({ name: n
 export async function createUser({ pool }: Context, input: UserInput): Promise<User> {
   const fields = toFields(input)
   rejectInvalidFields({ ...((await isEmailTaken(pool, fields.email)) && EMAIL_TAKEN), ...findUserErrors(input) })
-  return insertUser(pool, fields, await hashPassword(input.password))
+  return insertUser(pool, { ...fields, passwordHash: await hashPassword(input.password), mustChangePassword: true })
 }
 
 async function lockAccount(client: PoolClient, { user, id }: Target): Promise<User> {

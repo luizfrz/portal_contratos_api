@@ -1,4 +1,4 @@
-import type { Amendment, AmendmentChange, Contract, ContractInput, OccurrenceInput, Supplier, User } from './types.ts'
+import type { Amendment, AmendmentChange, Contract, ContractInput, DocumentSignature, OccurrenceInput, SignatureMark, Supplier, User } from './types.ts'
 import { applyAmendment } from './amendments/index.ts'
 import { formatDate } from './dates.ts'
 import { formatMoney } from './money.ts'
@@ -37,6 +37,7 @@ export function buildContract(id: number, fields: ReturnType<typeof toContractFi
     closureReason: null,
     version: 1,
     document: null,
+    signatures: [],
     amendments: [],
     occurrences: [],
     history: [],
@@ -115,6 +116,22 @@ export function registerOccurrence(contract: Contract, input: OccurrenceInput, a
   }
   const updated = { ...contract, occurrences: [occurrence, ...contract.occurrences] }
   return recordHistory(updated, authorship, [`Ocorrência de ${formatDate(input.occurredOn)}`, 'registrada pelo fiscal.'])
+}
+
+type Signer = { user: Pick<User, 'id' | 'role'>; mark: SignatureMark }
+
+export function signDocument(contract: Contract, { user, mark }: Signer, authorship: Authorship): Contract {
+  const documentSha256 = contract.document?.sha256 ?? ''
+  const signature: DocumentSignature = {
+    id: contract.signatures.length + 1,
+    mark: { kind: mark.kind, content: mark.content.trim() },
+    documentSha256,
+    authorId: user.id,
+    authorRole: user.role,
+    ...authorship,
+  }
+  const signed = { ...contract, signatures: [signature, ...contract.signatures] }
+  return recordHistory(signed, authorship, ['PDF assinado eletronicamente.', `Código SHA-256: ${documentSha256}`])
 }
 
 export function terminateContract(contract: Contract, reason: string, authorship: Authorship): Contract {

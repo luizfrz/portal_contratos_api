@@ -22,7 +22,7 @@ const signIn = (password: string, email = 'gestor@serraclara.test') => sendJson(
 test('every route that needs a session refuses who has none', async () => {
   const routes = ['GET /dashboard', 'GET /contracts', 'GET /contracts/1', 'GET /contracts/1/document', 'POST /contracts', 'PUT /contracts/1',
     'POST /contracts/1/amendments', 'POST /contracts/1/occurrences', 'POST /contracts/1/closure', 'POST /contracts/1/signatures', 'GET /suppliers', 'GET /suppliers/1', 'GET /inspectors', 'GET /users', 'POST /users',
-    'POST /suppliers', 'PUT /suppliers/1', 'DELETE /suppliers/1', 'PUT /users/1', 'DELETE /users/1', 'PUT /session/password']
+    'POST /suppliers', 'PUT /suppliers/1', 'DELETE /suppliers/1', 'PUT /users/1', 'DELETE /users/1', 'PUT /users/1/password', 'PUT /session/password']
   for (const route of routes) {
     const [method, path] = route.split(' ')
     const response = await visit(api).send(`/api${path}`, method === 'GET' ? {} : sendJson(method, {}))
@@ -186,4 +186,16 @@ test('an internal failure hides the technical detail', async () => {
   const response = await visitor.send('/api/suppliers')
   assert.equal(response.status, 500)
   assert.deepEqual(await response.json(), { kind: 'connection', message: 'O portal está com um problema. Tente de novo em instantes.', fields: {} })
+})
+
+test('a new password from the manager ends the open sessions and the block of who was locked out', async () => {
+  const fresh = await apis.start()
+  const { portal, send } = await enter(fresh, 'gestor')
+  const inspector = await enter(fresh, 'fiscal')
+  const { id, email } = (await inspector.portal.getCurrentUser()) ?? assert.fail()
+  for (let attempt = 1; attempt <= 6; attempt++) await visit(fresh).send('/api/session', signIn('wrong password', email))
+  await portal.resetPassword(id, 'k7wp-3mxd-9rtq')
+  assert.equal(await inspector.portal.getCurrentUser(), null)
+  assert.equal((await visit(fresh).portal.signIn(email, 'k7wp-3mxd-9rtq', 'inspector')).mustChangePassword, true)
+  assert.equal((await send('/api/users/1/password', sendJson('PUT', { password: 12345678 }))).status, 422)
 })

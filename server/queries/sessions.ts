@@ -36,6 +36,8 @@ export const deleteAttempt = (database: Queryable, id: number) => database.query
 export const forgetAttempts = (database: Queryable, email: string, ip: string) =>
   database.query('DELETE FROM sign_in_attempts WHERE email = $1 AND ip = $2', [email, ip])
 
+export const forgetAttemptsByEmail = (database: Queryable, email: string) => database.query('DELETE FROM sign_in_attempts WHERE email = $1', [email])
+
 export async function insertSession(database: Queryable, { tokenHash, userId, hours }: NewSession): Promise<void> {
   await database.query('DELETE FROM sessions WHERE expires_at < now()')
   await database.query(`INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + make_interval(hours => $3))`, [

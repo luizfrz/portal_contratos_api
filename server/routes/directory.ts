@@ -4,8 +4,8 @@ import { findSupplier, searchSuppliers } from '../queries/supplier-read.ts'
 import { listInspectors, listUsers } from '../queries/users.ts'
 import type { Context } from '../services/context.ts'
 import { changeSupplier, createSupplier, removeSupplier } from '../services/suppliers.ts'
-import { changeUser, createUser, removeUser } from '../services/users.ts'
-import { parse, parseId, supplierFormat, supplierSearchFormat, userChangesFormat, userFormat } from './formats.ts'
+import { changeUser, createUser, removeUser, resetPassword } from '../services/users.ts'
+import { parse, parseId, provisionalPasswordFormat, supplierFormat, supplierSearchFormat, userChangesFormat, userFormat } from './formats.ts'
 import { requireSession } from './session.ts'
 
 type ById = { Params: { id: string } }
@@ -54,6 +54,12 @@ export function registerUserRoutes(app: FastifyInstance, context: Context): void
     const user = await requireSession(context, request, 'manager')
     const id = parseId(request.params.id, createUserNotFoundError)
     return changeUser(context, { user, id }, parse(userChangesFormat, request.body))
+  })
+  app.put<ById>('/api/users/:id/password', async (request, reply) => {
+    const user = await requireSession(context, request, 'manager')
+    const id = parseId(request.params.id, createUserNotFoundError)
+    await resetPassword(context, { user, id }, parse(provisionalPasswordFormat, request.body).password)
+    return reply.code(204).send()
   })
   app.delete<ById>('/api/users/:id', async (request, reply) => {
     const user = await requireSession(context, request, 'manager')

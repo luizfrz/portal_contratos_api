@@ -19,6 +19,8 @@ export const TEXT_LIMITS = {
 } as const
 
 const MAX_DRAWING_LENGTH = 20_000
+// Catches a mistyped year, such as 0026.
+const FIRST_START_DATE = '1900-01-01'
 
 function requiredText(field: keyof typeof TEXT_LIMITS, emptyMessage: string) {
   const { min, max } = TEXT_LIMITS[field]
@@ -50,7 +52,7 @@ const contractSchema = z
       .int()
       .positive('Informe o valor do contrato.')
       .max(MAX_VALUE_IN_CENTS, 'O valor passa do máximo aceito.'),
-    startDate: requiredDate('Informe a data de início.'),
+    startDate: requiredDate('Informe a data de início.').refine((date) => date >= FIRST_START_DATE, 'Confira o ano da data de início.'),
     endDate: requiredDate('Informe a data de término.'),
     inspectorId: z.int().positive('Escolha o fiscal responsável.'),
   })
@@ -99,8 +101,8 @@ const newPassword = (emptyMessage: string) =>
 const userSchema = userChangesSchema.extend({ password: newPassword('Digite uma senha ou clique em "Gerar senha".') })
 
 const passwordChangeSchema = z
-  .object({ currentPassword: z.string().min(1, 'Digite a senha que você recebeu.'), password: newPassword('Crie a sua senha.') })
-  .refine(({ currentPassword, password }) => currentPassword !== password, { path: ['password'], message: 'Escolha uma senha diferente da que você recebeu.' })
+  .object({ currentPassword: z.string().min(1, 'Digite a sua senha atual.'), password: newPassword('Crie a sua senha.') })
+  .refine(({ currentPassword, password }) => currentPassword !== password, { path: ['password'], message: 'Escolha uma senha diferente da atual.' })
 
 function collectErrors(schema: z.ZodType, input: unknown): FieldErrors {
   const result = schema.safeParse(input)
@@ -110,16 +112,9 @@ function collectErrors(schema: z.ZodType, input: unknown): FieldErrors {
   return errors
 }
 
-type ContractDates = Pick<ContractInput, 'startDate' | 'endDate'>
-
-function findRetroactiveDates(input: ContractDates, today: string, saved?: ContractDates): FieldErrors {
-  const fields = ['startDate', 'endDate'] as const
-  const retroactive = fields.filter((field) => input[field] < today && input[field] !== saved?.[field])
-  return Object.fromEntries(retroactive.map((field) => [field, 'Escolha uma data a partir de hoje.']))
-}
-
-export function findContractErrors(input: ContractInput, today: string, saved?: ContractDates): FieldErrors {
-  return { ...findRetroactiveDates(input, today, saved), ...collectErrors(contractSchema, input) }
+export function findContractErrors(input: ContractInput, today: string, saved?: Pick<ContractInput, 'endDate'>): FieldErrors {
+  const isPastEnd = input.endDate < today && input.endDate !== saved?.endDate
+  return { ...(isPastEnd && { endDate: 'Escolha uma data a partir de hoje.' }), ...collectErrors(contractSchema, input) }
 }
 
 export const findSupplierErrors = (input: SupplierInput) => collectErrors(supplierSchema, input)
@@ -127,6 +122,8 @@ export const findSupplierErrors = (input: SupplierInput) => collectErrors(suppli
 export const findUserErrors = (input: UserInput) => collectErrors(userSchema, input)
 
 export const findUserChangesErrors = (input: UserChanges) => collectErrors(userChangesSchema, input)
+
+export const findProvisionalPasswordErrors = (input: Pick<UserInput, 'password'>) => collectErrors(userSchema.pick({ password: true }), input)
 
 export const findClosureErrors = (input: Pick<ClosureInput, 'reason'>) => collectErrors(closureSchema, input)
 

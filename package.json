@@ -17,6 +17,7 @@
     "neon:seed": "node --env-file=.env.neon server/commands/seed.ts"
   },
   "dependencies": {
+    "@cantoo/pdf-lib": "^2.11.1",
     "@fastify/cookie": "^11.1.6",
     "@fastify/multipart": "^10.1.10",
     "@vercel/functions": "^4.0.8",

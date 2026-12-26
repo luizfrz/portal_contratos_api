@@ -23,6 +23,7 @@ export const createUserNotFoundError = () => new ServiceError('notFound', 'Pesso
 export const createSupplierInUseError = () => new ServiceError('validation', 'Esta empresa tem contratos e não pode ser apagada.')
 export const createOwnRoleError = () => new ServiceError('validation', 'Você não pode mudar o próprio perfil. Peça a outro gestor.')
 export const createOwnAccountError = () => new ServiceError('validation', 'Você não pode apagar o próprio cadastro. Peça a outro gestor.')
+export const createOwnPasswordError = () => new ServiceError('validation', 'Para mudar a sua senha, use "Trocar senha", no menu.')
 export const createInspectorInUseError = () =>
   new ServiceError('validation', 'Esta pessoa é fiscal de contratos em aberto. Passe esses contratos para outro fiscal primeiro.')
 export const createConflictError = () => new ServiceError('conflict', 'O contrato foi alterado por outra pessoa.')

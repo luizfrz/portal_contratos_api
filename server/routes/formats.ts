@@ -17,6 +17,7 @@ export const credentialsFormat = z.object({ email: text, password: text, role })
 export const passwordChangeFormat = z.object({ currentPassword: text, password: text })
 export const userChangesFormat = z.object({ name: text, email: text, role })
 export const userFormat = userChangesFormat.extend({ password: text })
+export const provisionalPasswordFormat = userFormat.pick({ password: true })
 export const supplierFormat = z.object({ name: text, cnpj: text })
 export const versionFormat = z.object({ version })
 

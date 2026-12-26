@@ -63,7 +63,7 @@ Por isso, **nesta entrega, use só contratos fictícios.** O uso com contratos r
 
 Pergunte tudo de uma vez, com a sua recomendação, antes de escrever código.
 
-1. **Contrato que já começou.** O cadastro recusa início antes de hoje (`src/domain/schemas.ts`), e um contrato importado quase sempre já está em vigor. Sem mudar essa regra, a extração preenche uma data que o próprio formulário recusa. Recomendo aceitar início no passado e manter o término a partir de hoje. Isso muda as regras e os testes dos dois repositórios.
+1. **Contrato que já começou.** Resolvido em 26/12/2026: o cadastro aceita início no passado e exige término de hoje em diante.
 2. **Serviço de IA.** Recomendo a API da Anthropic com o modelo `claude-opus-5-6`: lê PDF digitalizado e devolve JSON em formato fixo [10, 11]. Ele exige que o fornecedor retenha os dados por 30 dias [12, 13]. Exige também conta e créditos, que eu preciso providenciar.
 3. **Limite de páginas e de uso.** Recomendo 20 páginas por arquivo e 20 extrações por gestor a cada hora. Pela documentação, cada página usa de 1.500 a 3.000 tokens de texto e até 1.568 de imagem [10]. A US$ 4 por milhão de tokens de entrada [13], 20 páginas custam até cerca de US$ 0,37, mais a resposta. É estimativa: meça com `usage` e me informe o valor real.
 

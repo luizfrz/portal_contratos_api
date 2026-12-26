@@ -13,7 +13,7 @@ export interface ContractReader {
   getDashboard(filters: DashboardFilters): Promise<Dashboard>
   listContracts(filters: ContractFilters): Promise<ContractPage>
   getContract(id: number): Promise<Contract>
-  getDocumentUrl(id: number): Promise<string | null>
+  getDocumentUrl(id: number, isSigned?: boolean): Promise<string | null>
 }
 export interface ContractWriter {
   createContract(data: ContractInput, document: File): Promise<Contract>
@@ -37,6 +37,7 @@ export interface UserService {
   listUsers(): Promise<User[]>
   createUser(input: UserInput): Promise<User>
   updateUser(id: number, input: UserChanges): Promise<User>
+  resetPassword(id: number, password: string): Promise<void>
   deleteUser(id: number): Promise<void>
 }
 export type PortalService = SessionService & ContractReader & ContractWriter & DirectoryService & SupplierWriter & UserService

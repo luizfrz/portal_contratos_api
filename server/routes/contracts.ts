@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Role } from '../../src/domain/types.ts'
 import { createContractNotFoundError } from '../../src/services/guards.ts'
-import { getContract, getDashboard, getDocument, listContracts } from '../services/contract-reading.ts'
+import { getContract, getDashboard, getDocument, getSignedDocument, listContracts } from '../services/contract-reading.ts'
 import { readClientIp } from '../security/client-ip.ts'
 import { addAmendment, addOccurrence, addSignature, closeContract, createContract, reviseContractData } from '../services/contracts.ts'
 import type { Context } from '../services/context.ts'
@@ -35,11 +35,13 @@ function registerReading(app: FastifyInstance, context: Context): void {
     const { user, id } = await requireTarget(context, request)
     return getContract(context.pool, id, user)
   })
-  app.get('/api/contracts/:id/document', async (request: ContractRequest, reply) => {
-    const { user, id } = await requireTarget(context, request)
-    const { name, content } = await getDocument(context, id, user)
-    return reply.type('application/pdf').header('Content-Disposition', describeFile(name)).send(content)
-  })
+  for (const [path, read] of [['document', getDocument], ['signed-document', getSignedDocument]] as const) {
+    app.get(`/api/contracts/:id/${path}`, async (request: ContractRequest, reply) => {
+      const { user, id } = await requireTarget(context, request)
+      const { name, content } = await read(context, id, user)
+      return reply.type('application/pdf').header('Content-Disposition', describeFile(name)).send(content)
+    })
+  }
 }
 
 export function registerContractRoutes(app: FastifyInstance, context: Context): void {

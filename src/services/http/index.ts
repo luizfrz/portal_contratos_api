@@ -23,7 +23,7 @@ export function createHttpPortal(send: Send = (address, options) => fetch(addres
     getDashboard: (filters) => request(withParams('/api/dashboard', filters)),
     listContracts: (filters) => request(withParams('/api/contracts', filters)),
     getContract: (id) => request(contract(id)),
-    getDocumentUrl: async (id) => `${contract(id)}/document`,
+    getDocumentUrl: async (id, isSigned = false) => `${contract(id)}/${isSigned ? 'signed-document' : 'document'}`,
     createContract: (data, document) => request('/api/contracts', { method: 'POST', body: buildContractForm(data, document) }),
     updateContract: (id, { version, data, document }) =>
       request(contract(id), { method: 'PUT', body: buildContractForm(data, document, version) }),
@@ -40,6 +40,7 @@ export function createHttpPortal(send: Send = (address, options) => fetch(addres
     listUsers: () => request('/api/users'),
     createUser: (input) => request('/api/users', sendJson('POST', input)),
     updateUser: (id, input) => request(user(id), sendJson('PUT', input)),
+    resetPassword: (id, password) => request(`${user(id)}/password`, sendJson('PUT', { password })),
     deleteUser: (id) => request(user(id), { method: 'DELETE' }),
   }
 }

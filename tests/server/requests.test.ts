@@ -74,7 +74,7 @@ test('POST /api/contracts: refuses every missing or wrongly typed field', async 
   const wrong: [keyof ContractInput, unknown][] = [
     ['number', ''], ['number', 12], ['number', 'x'.repeat(41)], ['subject', 'curto'], ['subject', 'com nulo \0 no meio'],
     ['supplierCnpj', '11222333000180'], ['supplierName', 'A'], ['valueInCents', 0], ['valueInCents', -1], ['valueInCents', 1.5],
-    ['valueInCents', '100'], ['valueInCents', 10_000_000_000_000], ['startDate', '2026-02-30'], ['startDate', '2026-12-25'],
+    ['valueInCents', '100'], ['valueInCents', 10_000_000_000_000], ['startDate', '2026-02-30'], ['startDate', '0026-01-04'], ['endDate', '2026-12-25'],
     ['endDate', TODAY], ['endDate', '26/12/2027'], ['inspectorId', 0], ['inspectorId', 99_999], ['inspectorId', 99_999_999_999], ['inspectorId', '2'],
   ]
   for (const field of Object.keys(input)) await assertRefused(await manager.send('/api/contracts', contractForm(without(input, field))), [422, 'validation', field])

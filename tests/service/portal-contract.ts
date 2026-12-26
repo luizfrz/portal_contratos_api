@@ -112,6 +112,21 @@ export function describePortalService(createPortal: () => PortalService | Promis
     assert.deepEqual(await portal.signIn(person.email, OWN_PASSWORD, 'manager'), { ...person, mustChangePassword: false })
   })
 
+  test('users: a manager gives a new provisional password to who forgot it, but not to themselves', async () => {
+    const { portal, user: manager } = await enterAs('gestor')
+    const account = (await portal.listUsers()).find(({ email }) => email === 'fiscal@serraclara.test')
+    assert.ok(account)
+    await assert.rejects(portal.resetPassword(manager.id, PROVISIONAL_PASSWORD), failsAs('validation'))
+    await assert.rejects(portal.resetPassword(9_999, PROVISIONAL_PASSWORD), failsAs('notFound'))
+    await assert.rejects(portal.resetPassword(account.id, '1234567'), failsAs('validation', 'password'))
+    await portal.resetPassword(account.id, PROVISIONAL_PASSWORD)
+    await assert.rejects(portal.signIn(account.email, PASSWORD, account.role), failsAs('validation'))
+    assert.equal((await portal.signIn(account.email, PROVISIONAL_PASSWORD, account.role)).mustChangePassword, true)
+    await assert.rejects(portal.getDashboard({}), failsAs('validation'))
+    await portal.changePassword({ currentPassword: PROVISIONAL_PASSWORD, password: OWN_PASSWORD })
+    await assert.rejects(portal.resetPassword(manager.id, PROVISIONAL_PASSWORD), failsAs('notFound'))
+  })
+
   test('signature: needs the own password, happens once per PDF and stays tied to that PDF', async () => {
     const { portal, today } = await enterAs('gestor')
     const password = OWN_PASSWORD
@@ -230,18 +245,19 @@ export function describePortalService(createPortal: () => PortalService | Promis
     ]) await assert.rejects(attempt(), failsAs('notFound'))
   })
 
-  test('create and update: refuse dates before today, but keep the ones already saved', async () => {
+  test('create and update: accept a contract that already started, but refuse a new end before today', async () => {
     const { portal, today } = await enterAs('gestor')
-    const input = await buildInput(portal, today)
-    await assert.rejects(portal.createContract({ ...input, startDate: addDays(today, -1) }, PDF), failsAs('validation', 'startDate'))
-    const { items } = await portal.listContracts({ expiryRange: 90 })
+    const input = { ...(await buildInput(portal, today)), startDate: addDays(today, -400) }
+    await assert.rejects(portal.createContract({ ...input, endDate: addDays(today, -1) }, PDF), failsAs('validation', 'endDate'))
+    assert.equal((await portal.createContract(input, PDF)).startDate, input.startDate)
+    const { items } = await portal.listContracts({ status: 'overdue' })
     const contracts = await Promise.all(items.map(({ id }) => portal.getContract(id)))
-    const saved = contracts.find(({ amendments, startDate }) => amendments.length === 0 && startDate < today)
+    const saved = contracts.find(({ amendments }) => amendments.length === 0)
     assert.ok(saved)
     const update = { version: saved.version, document: null }
-    await assert.rejects(portal.updateContract(saved.id, { ...update, data: { ...saved, startDate: addDays(saved.startDate, 1) } }), failsAs('validation', 'startDate'))
+    await assert.rejects(portal.updateContract(saved.id, { ...update, data: { ...saved, endDate: addDays(saved.endDate, -1) } }), failsAs('validation', 'endDate'))
     const updated = await portal.updateContract(saved.id, { ...update, data: { ...saved, subject: 'Objeto revisto pela secretaria' } })
-    assert.equal(updated.startDate, saved.startDate)
+    assert.equal(updated.endDate, saved.endDate)
   })
 
   test('create: appears in the dashboard, in the list and in the supplier directory', async () => {

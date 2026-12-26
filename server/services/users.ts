@@ -1,12 +1,13 @@
 import type { PoolClient } from 'pg'
-import { findUserChangesErrors, findUserErrors } from '../../src/domain/schemas.ts'
+import { findProvisionalPasswordErrors, findUserChangesErrors, findUserErrors } from '../../src/domain/schemas.ts'
 import type { User, UserChanges, UserInput } from '../../src/domain/types.ts'
 import {
-  createInspectorInUseError, createOwnAccountError, createOwnRoleError, createRoleError, createUserNotFoundError, EMAIL_TAKEN, rejectInvalidFields,
+  createInspectorInUseError, createOwnAccountError, createOwnPasswordError, createOwnRoleError, createRoleError, createUserNotFoundError, EMAIL_TAKEN,
+  rejectInvalidFields,
 } from '../../src/services/guards.ts'
 import { transact } from '../database/connect.ts'
-import { hasOpenContracts, insertUser, isEmailTaken, lockUsers, markUserAsDeleted, updateUser } from '../queries/users.ts'
-import { deleteUserSessions } from '../queries/sessions.ts'
+import { hasOpenContracts, insertUser, isEmailTaken, lockUsers, markUserAsDeleted, replacePassword, updateUser } from '../queries/users.ts'
+import { deleteUserSessions, forgetAttemptsByEmail } from '../queries/sessions.ts'
 import { hashPassword } from '../security/password.ts'
 import type { Context } from './context.ts'
 
@@ -44,6 +45,20 @@ export function changeUser({ pool }: Context, target: Target, input: UserChanges
     }
     await updateUser(client, updated)
     return updated
+  })
+}
+
+export async function resetPassword({ pool }: Context, target: Target, password: string): Promise<void> {
+  // Aqui, quem achasse uma sessão aberta trocaria a senha sem saber a atual.
+  if (target.id === target.user.id) throw createOwnPasswordError()
+  rejectInvalidFields(findProvisionalPasswordErrors({ password }))
+  const passwordHash = await hashPassword(password)
+  await transact(pool, async (client) => {
+    const { id, email } = await lockAccount(client, target)
+    await replacePassword(client, id, { passwordHash, mustChangePassword: true })
+    await deleteUserSessions(client, id)
+    // Quem esqueceu a senha costuma chegar aqui já bloqueado por tentativas.
+    await forgetAttemptsByEmail(client, email)
   })
 }
 

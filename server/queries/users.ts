@@ -46,7 +46,9 @@ export async function insertUser(database: Queryable, account: NewAccount): Prom
 export const updateUser = (database: Queryable, { id, name, email, role }: User) =>
   database.query('UPDATE users SET name = $2, email = $3, role = $4 WHERE id = $1', [id, name, email, role])
 
-export const replacePassword = (database: Queryable, id: number, passwordHash: string) =>
-  database.query('UPDATE users SET password_hash = $2, must_change_password = false WHERE id = $1', [id, passwordHash])
+type NewPassword = Pick<NewAccount, 'passwordHash' | 'mustChangePassword'>
+
+export const replacePassword = (database: Queryable, id: number, { passwordHash, mustChangePassword }: NewPassword) =>
+  database.query('UPDATE users SET password_hash = $2, must_change_password = $3 WHERE id = $1', [id, passwordHash, mustChangePassword])
 
 export const markUserAsDeleted = (database: Queryable, id: number) => database.query('UPDATE users SET deleted_at = now() WHERE id = $1', [id])

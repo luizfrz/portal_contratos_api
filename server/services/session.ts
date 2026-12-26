@@ -77,7 +77,7 @@ export async function changePassword(context: Context, { user, token = '' }: Own
   await confirmPassword(context, user, { password: input.currentPassword, ip, wrong: WRONG_CURRENT_PASSWORD })
   const passwordHash = await hashPassword(input.password)
   await transact(context.pool, async (client) => {
-    await replacePassword(client, user.id, passwordHash)
+    await replacePassword(client, user.id, { passwordHash, mustChangePassword: false })
     // Quem entrou com a senha antiga, como o gestor que a criou, perde o acesso.
     await deleteOtherSessions(client, user.id, hashToken(token))
   })

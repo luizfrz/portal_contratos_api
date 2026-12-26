@@ -136,6 +136,7 @@ As tabelas estão em [server/migrations](server/migrations).
 - A senha é guardada com `scrypt` e sal próprio. A sessão dura 8 horas, em um cookie que o código da página não consegue ler, e o banco guarda só o hash dela.
 - Cinco senhas erradas seguidas bloqueiam a entrada daquele e-mail, naquele endereço IP, por 15 minutos.
 - O perfil é conferido no servidor, dentro da consulta. O fiscal recebe "não encontrado" para o contrato de outro, inclusive no PDF.
+- Só um gestor cria nova senha para quem esqueceu, e nunca para si mesmo. A pessoa sai de todos os aparelhos na hora.
 - Assinar o PDF pede a senha de novo, e os erros contam no mesmo bloqueio da entrada. É uma assinatura interna, sem certificado ICP-Brasil.
 - A senha dada por quem cadastra só serve para a pessoa criar a dela. Até lá, a API recusa todo o resto, e a troca encerra as outras sessões.
 - A assinatura digitada precisa ter o nome do cadastro, sem diferenciar acento nem maiúscula.
@@ -179,11 +180,12 @@ Mediana de 9 repetições de cada consulta, uma por vez, com 50 mil contratos, e
 - Fastify, com os complementos de cookie e de envio de arquivos
 - PostgreSQL, com o driver `pg` e SQL escrito à mão
 - Zod, para validar os dados
+- `@cantoo/pdf-lib`, para criar a cópia do PDF com a folha de assinaturas
 - ESLint e `node:test`
 - **Inteligência artificial:** o Claude Code foi usado para escrever código, testes e documentação
 
 ## O que falta
 
-- [ ] Publicação na Vercel, com o passo a passo acima
 - [ ] Teste de carga com 200 conexões
-- [ ] Trocar a senha depois do primeiro acesso e recuperar a senha esquecida
+- [ ] Conferir, no site publicado, o bloqueio de senha a partir de duas redes
+- [ ] Recuperar a senha esquecida por e-mail. Hoje, um gestor cria uma provisória

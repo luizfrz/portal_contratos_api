@@ -18,4 +18,5 @@ pool.on('error', (error) => app.log.error({ code: 'code' in error && error.code,
 app.addHook('onClose', () => pool.end())
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => app.close())
-await app.listen({ host: process.env.HOST ?? '127.0.0.1', port: Number(process.env.PORT ?? 3333) })
+// Sem `await`: a Vercel só responde depois de carregar este arquivo, e esperar aqui trava a função.
+void app.listen({ host: process.env.HOST ?? '127.0.0.1', port: Number(process.env.PORT ?? 3333) })

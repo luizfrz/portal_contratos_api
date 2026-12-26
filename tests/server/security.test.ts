@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict'
+import { before, test } from 'node:test'
+import { sendJson } from '../../src/services/http/request.ts'
+import { createTestApis, enter, ORIGIN, visit, type Api, type Visitor } from './api.ts'
+import { PASSWORD, TODAY } from './database.ts'
+
+const apis = createTestApis()
+let api: Api
+let manager: Visitor
+let inspector: Visitor
+
+before(async () => {
+  api = await apis.start()
+  manager = await enter(api, 'gestor')
+  inspector = await enter(api, 'fiscal')
+})
+
+const signIn = (password: string, email = 'gestor@serraclara.test') => sendJson('POST', { email, password, role: 'manager' })
+
+test('every route that needs a session refuses who has none', async () => {
+  const routes = ['GET /dashboard', 'GET /contracts', 'GET /contracts/1', 'GET /contracts/1/document', 'POST /contracts', 'PUT /contracts/1',
+    'POST /contracts/1/amendments', 'POST /contracts/1/occurrences', 'POST /contracts/1/closure', 'GET /suppliers', 'GET /suppliers/1', 'GET /inspectors', 'GET /users', 'POST /users']
+  for (const route of routes) {
+    const [method, path] = route.split(' ')
+    const response = await visit(api).send(`/api${path}`, method === 'GET' ? {} : sendJson(method, {}))
+    assert.deepEqual([response.status, (await response.json()).kind], [401, 'session'], route)
+  }
+})
+
+test('writing from another origin, or without one, is refused', async () => {
+  for (const origin of ['https://outro.test', 'null', `${ORIGIN}.outro.test`]) {
+    const response = await manager.send('/api/session', { method: 'DELETE', headers: { Origin: origin } })
+    assert.equal(response.status, 422, origin)
+  }
+  assert.equal((await fetch(`${api.address}/api/session`, { method: 'DELETE' })).status, 422)
+  assert.ok(await manager.portal.getCurrentUser())
+})
+
+test('the cookie is protected, and the database keeps only the hash', async () => {
+  const response = await visit(api).send('/api/session', signIn(PASSWORD))
+  const [cookie] = response.headers.getSetCookie()
+  for (const attribute of ['HttpOnly', 'Secure', 'SameSite=Strict', 'Path=/', 'Max-Age=28800']) assert.ok(cookie.includes(attribute), cookie)
+  const token = cookie.split(';')[0].split('=')[1]
+  const { rows } = await api.pool.query(`SELECT count(*) FROM sessions WHERE token_hash = sha256($1::bytea)`, [Buffer.from(token)])
+  assert.equal(rows[0].count, 1)
+  assert.doesNotMatch(await response.text(), /password|hash/i)
+})
+
+test('an expired session and a signed out session stop working', async () => {
+  const visitor = await enter(api, 'fiscal')
+  const response = await visitor.send('/api/session', { method: 'DELETE' })
+  assert.equal(response.status, 204)
+  assert.equal(await visitor.portal.getCurrentUser(), null)
+  const { pool, ...other } = await apis.start()
+  const late = await enter({ pool, ...other }, 'gestor')
+  await pool.query(`UPDATE sessions SET expires_at = now() - interval '1 second'`)
+  assert.equal((await late.send('/api/dashboard')).status, 401)
+})
+
+test('the sixth wrong password in a row is blocked, and the right one waits too', async () => {
+  const { send } = visit(api)
+  const messages: string[] = []
+  for (let attempt = 1; attempt <= 6; attempt++) messages.push((await (await send('/api/session', signIn('wrong password'))).json()).message)
+  assert.ok(messages.slice(0, 5).every((message) => message.startsWith('E-mail, senha')))
+  assert.match(messages[5], /^Muitas tentativas/)
+  assert.match((await (await send('/api/session', signIn(PASSWORD))).json()).message, /^Muitas tentativas/)
+  await api.pool.query(`UPDATE sign_in_attempts SET attempted_at = now() - interval '16 minutes'`)
+  assert.equal((await send('/api/session', signIn(PASSWORD))).status, 200)
+})
+
+test('the inspector never reaches the contract of someone else', async () => {
+  const mine = await inspector.portal.listContracts({})
+  const all = [...(await manager.portal.listContracts({})).items, ...(await manager.portal.listContracts({ page: 2 })).items]
+  const other = all.find(({ inspectorName }) => inspectorName !== mine.items[0].inspectorName)
+  assert.ok(other)
+  assert.ok(mine.totalCount < all.length)
+  assert.equal((await inspector.send(`/api/contracts/${other.id}/document`)).status, 404)
+  assert.equal((await inspector.send(`/api/contracts/${other.id}`)).status, 404)
+  const occurrence = { severity: 'info', occurredOn: TODAY, description: 'Entrega conferida sem pendências.' }
+  assert.equal((await inspector.send(`/api/contracts/${other.id}/occurrences`, sendJson('POST', occurrence))).status, 404)
+  assert.equal((await inspector.portal.listContracts({ query: other.number })).totalCount, 0)
+  const { rows } = await api.pool.query(`SELECT count(*) FROM contracts WHERE inspector_id = $1 AND closed_at IS NULL AND end_date >= $2`, [(await inspector.portal.getCurrentUser())?.id, TODAY])
+  assert.equal((await inspector.portal.getDashboard({})).activeCount, rows[0].count)
+})
+
+test('the PDF comes back identical, with safe headers and an accented name', async () => {
+  const [fiscal] = await manager.portal.listInspectors()
+  const file = new File(['%PDF-1.7 ', new Uint8Array([0, 255, 13, 10])], 'licitação "São João"\r\n.pdf')
+  const data = {
+    number: '901/2030', subject: 'Aquisição de ventiladores para escolas', supplierCnpj: '11222333000181', supplierName: 'Ventos do Sul Ltda.',
+    valueInCents: 100, startDate: TODAY, endDate: '2027-12-26', inspectorId: fiscal.id,
+  }
+  const contract = await manager.portal.createContract(data, file)
+  const response = await manager.send(`/api/contracts/${contract.id}/document`)
+  assert.deepEqual(new Uint8Array(await response.arrayBuffer()), new Uint8Array(await file.arrayBuffer()))
+  assert.equal(response.headers.get('content-type'), 'application/pdf')
+  assert.equal(response.headers.get('x-content-type-options'), 'nosniff')
+  assert.match(response.headers.get('content-disposition') ?? '', /^inline; filename="[ -~]+"; filename\*=UTF-8''licita%C3%A7%C3%A3o/)
+  assert.match(contract.document?.name ?? '', /^licitação "?.*São João/)
+})
+
+test('a file of exactly 15 MB is accepted', async () => {
+  const contract = await manager.portal.getContract((await manager.portal.listContracts({ query: '901/2030' })).items[0].id)
+  const document = new File(['%PDF-', new Uint8Array(15 * 1024 * 1024 - 5)], 'cheio.pdf')
+  const updated = await manager.portal.updateContract(contract.id, { version: contract.version, data: contract, document })
+  assert.deepEqual(updated.document, { name: 'cheio.pdf', sizeInBytes: 15 * 1024 * 1024 })
+  assert.equal(updated.history[0].detail, 'Mudou: PDF.')
+})
+
+test('an internal failure hides the technical detail', async () => {
+  const broken = await apis.start()
+  const visitor = await enter(broken, 'gestor')
+  await broken.pool.query('ALTER TABLE suppliers RENAME TO moved')
+  const response = await visitor.send('/api/suppliers')
+  assert.equal(response.status, 500)
+  assert.deepEqual(await response.json(), { kind: 'connection', message: 'O portal está com um problema. Tente de novo em instantes.', fields: {} })
+})

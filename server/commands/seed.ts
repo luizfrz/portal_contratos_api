@@ -1,6 +1,7 @@
 import { dateInBrasilia } from '../../src/domain/dates.ts'
-import { requireDatabaseUrl, withClient } from '../database/connect.ts'
+import { requireEnv, withClient } from '../database/connect.ts'
 import { seed } from '../database/seed.ts'
 
-await withClient(requireDatabaseUrl(), (client) => seed(client, dateInBrasilia(new Date())))
+const password = requireEnv('SEED_PASSWORD')
+await withClient(requireEnv('DATABASE_URL'), (client) => seed(client, dateInBrasilia(new Date()), password))
 console.log('Dados de exemplo gravados.')

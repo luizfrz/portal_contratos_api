@@ -7,7 +7,7 @@ import {
   terminateContract,
   toContractFields,
   type ContractParties,
-} from './contract-changes.ts'
+} from '../../domain/contract-changes.ts'
 import { CONTRACTS, MANAGER_ID, SUPPLIERS, USERS, type SeedContract } from './seed.ts'
 import type { MockDatabase } from './storage.ts'
 

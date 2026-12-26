@@ -3,9 +3,10 @@ import { test } from 'node:test'
 import { migrate } from '../../server/database/migrate.ts'
 import { seed } from '../../server/database/seed.ts'
 import { buildSeed } from '../../src/services/mock/build-seed.ts'
-import { TODAY, createTestDatabase } from './database.ts'
+import { createTestDatabase, PASSWORD, TODAY } from './database.ts'
 
-const database = createTestDatabase()
+const testDatabase = createTestDatabase()
+const database = () => testDatabase.client
 const failsWith = (code: string, constraint?: string) => (error: unknown) => {
   assert.ok(error instanceof Error && 'code' in error && 'constraint' in error, String(error))
   assert.equal(error.code, code, error.message)
@@ -47,7 +48,7 @@ test('seed: stores every contract, record and PDF', async () => {
 })
 
 test('seed: refuses a database that already has data', async () => {
-  await assert.rejects(seed(database(), TODAY), /já tem dados/)
+  await assert.rejects(seed(database(), TODAY, PASSWORD), /já tem dados/)
 })
 
 test('types: dates stay as text and numbers never lose precision', async () => {
@@ -69,7 +70,7 @@ test('contracts: refuses wrong term, value and closure', async () => {
 })
 
 test('directory: e-mail and CNPJ are unique, and the role is a known one', async () => {
-  const insertUser = (email: string, role: string) => database().query('INSERT INTO users (name, email, role) VALUES ($1, $2, $3)', ['Ana', email, role])
+  const insertUser = (email: string, role: string) => database().query(`INSERT INTO users (name, email, role, password_hash) VALUES ($1, $2, $3, 'hash')`, ['Ana', email, role])
   await assert.rejects(insertUser('gestor@serraclara.test', 'manager'), failsWith(UNIQUE, 'users_email_key'))
   await assert.rejects(insertUser('Ana@serraclara.test', 'manager'), failsWith(CHECK, 'users_email_check'))
   await assert.rejects(insertUser('ana@serraclara.test', 'admin'), failsWith(CHECK, 'users_role_check'))

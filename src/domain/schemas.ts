@@ -66,6 +66,11 @@ const closureSchema = z.object({ reason: requiredText('reason', 'Informe o motiv
 const userSchema = z.object({
   name: requiredText('userName', 'Informe o nome completo.'),
   email: z.string().trim().min(1, 'Informe o e-mail.').pipe(z.email('Este e-mail não é válido. Exemplo: nome@serraclara.test')),
+  password: z
+    .string()
+    .min(1, 'Digite uma senha ou clique em "Gerar senha".')
+    .min(8, 'Use pelo menos 8 caracteres.')
+    .max(128, 'Use até 128 caracteres.'),
 })
 
 function collectErrors(schema: z.ZodType, input: unknown): FieldErrors {

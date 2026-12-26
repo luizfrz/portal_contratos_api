@@ -3,15 +3,8 @@ CREATE TABLE users (
   name text NOT NULL,
   email text NOT NULL UNIQUE CHECK (email = lower(btrim(email))),
   role text NOT NULL CHECK (role IN ('manager', 'inspector')),
-  password_hash text,
+  password_hash text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
-);
-
-CREATE TABLE activations (
-  token_hash bytea PRIMARY KEY CHECK (octet_length(token_hash) = 32),
-  user_id integer NOT NULL REFERENCES users,
-  expires_at timestamptz NOT NULL,
-  used_at timestamptz
 );
 
 CREATE TABLE sessions (

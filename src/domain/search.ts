@@ -1,20 +1,27 @@
 import type { Contract } from './types.ts'
 
 type SearchableContract = Pick<Contract, 'number' | 'subject' | 'supplierName' | 'supplierCnpj'>
+export type SearchWord = { text: string; cnpjPart: string | null }
 
 export function normalizeText(text: string): string {
   return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
 }
 
-const removePunctuation = (text: string) => text.replace(/[^0-9a-z]/g, '')
+export function buildSearchText({ number, subject, supplierName }: Omit<SearchableContract, 'supplierCnpj'>): string {
+  return normalizeText([number, subject, supplierName].join('\n'))
+}
 
-function matchesCnpj(cnpj: string, word: string): boolean {
-  const code = removePunctuation(word)
-  return /\d/.test(code) && normalizeText(cnpj).includes(code)
+function parseWord(text: string): SearchWord {
+  const code = text.replace(/[^0-9a-z]/g, '')
+  return { text, cnpjPart: /\d/.test(code) ? code : null }
+}
+
+export function parseQuery(query: string): SearchWord[] {
+  return normalizeText(query).split(/\s+/).filter(Boolean).map(parseWord)
 }
 
 export function matchesQuery(contract: SearchableContract, query: string): boolean {
-  const text = normalizeText([contract.number, contract.subject, contract.supplierName].join('\n'))
-  const words = normalizeText(query).split(/\s+/).filter(Boolean)
-  return words.every((word) => text.includes(word) || matchesCnpj(contract.supplierCnpj, word))
+  const searchText = buildSearchText(contract)
+  const cnpj = normalizeText(contract.supplierCnpj)
+  return parseQuery(query).every(({ text, cnpjPart }) => searchText.includes(text) || (cnpjPart !== null && cnpj.includes(cnpjPart)))
 }

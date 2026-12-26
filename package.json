@@ -4,13 +4,20 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "start": "node --env-file-if-exists=.env server/commands/start.ts",
+    "dev": "node --env-file-if-exists=.env --watch server/commands/start.ts",
     "lint": "eslint",
     "typecheck": "tsc",
     "test": "node --env-file-if-exists=.env --test 'tests/**/*.test.ts'",
+    "test:requests": "node --env-file-if-exists=.env --test --test-reporter=spec tests/server/requests.test.ts tests/server/security.test.ts",
+    "test:server": "node --env-file-if-exists=.env tests/server/e2e-server.ts",
     "db:migrate": "node --env-file-if-exists=.env server/commands/migrate.ts",
     "db:seed": "node --env-file-if-exists=.env server/commands/seed.ts"
   },
   "dependencies": {
+    "@fastify/cookie": "^11.1.6",
+    "@fastify/multipart": "^10.1.10",
+    "fastify": "^5.12.10",
     "pg": "^8.23.1",
     "zod": "^4.6.7"
   },

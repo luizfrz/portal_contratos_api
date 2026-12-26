@@ -1,7 +1,7 @@
-import type { Amendment, AmendmentChange, Contract, ContractInput, OccurrenceInput, Supplier, User } from '@/domain/types'
-import { applyAmendment } from '../../domain/amendments/index.ts'
-import { formatDate } from '../../domain/dates.ts'
-import { formatMoney } from '../../domain/money.ts'
+import type { Amendment, AmendmentChange, Contract, ContractInput, OccurrenceInput, Supplier, User } from './types.ts'
+import { applyAmendment } from './amendments/index.ts'
+import { formatDate } from './dates.ts'
+import { formatMoney } from './money.ts'
 
 export type Authorship = { authorName: string; createdAt: string }
 export type ContractParties = { supplier: Supplier; inspector: Pick<User, 'id' | 'name'> }

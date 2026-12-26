@@ -12,11 +12,20 @@ pg.types.setTypeParser(INT8, parseNumber)
 pg.types.setTypeParser(NUMERIC, parseNumber)
 pg.types.setTypeParser(DATE, (text) => text)
 
-export function requireDatabaseUrl(): string {
-  const url = process.env.DATABASE_URL
-  if (!url) throw new Error('Defina DATABASE_URL. Veja o .env.example.')
-  return url
+export function requireEnv(name: string): string {
+  const value = process.env[name]
+  if (!value) throw new Error(`Defina ${name}. Veja o .env.example.`)
+  return value
 }
+
+export const createPool = (connectionString: string) =>
+  new pg.Pool({
+    connectionString,
+    max: 20,
+    connectionTimeoutMillis: 5_000,
+    statement_timeout: 10_000,
+    idle_in_transaction_session_timeout: 15_000,
+  })
 
 export async function withClient<Result>(url: string, run: (client: pg.Client) => Promise<Result>): Promise<Result> {
   const client = new pg.Client({ connectionString: url })
@@ -35,7 +44,17 @@ export async function inTransaction<Result>(client: pg.ClientBase, run: () => Pr
     await client.query('COMMIT')
     return result
   } catch (error) {
-    await client.query('ROLLBACK')
+    // Uma conexão perdida também recusa o ROLLBACK, e o erro original é o que interessa.
+    await client.query('ROLLBACK').catch(() => {})
     throw error
+  }
+}
+
+export async function transact<Result>(pool: pg.Pool, run: (client: pg.PoolClient) => Promise<Result>): Promise<Result> {
+  const client = await pool.connect()
+  try {
+    return await inTransaction(client, () => run(client))
+  } finally {
+    client.release()
   }
 }

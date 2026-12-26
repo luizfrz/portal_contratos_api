@@ -134,7 +134,7 @@ As tabelas estão em [server/migrations](server/migrations).
 ## Segurança
 
 - A senha é guardada com `scrypt` e sal próprio. A sessão dura 8 horas, em um cookie que o código da página não consegue ler, e o banco guarda só o hash dela.
-- Cinco senhas erradas seguidas bloqueiam a entrada daquele e-mail, naquele endereço IP, por 15 minutos.
+- Cinco senhas erradas seguidas bloqueiam a entrada daquele e-mail, naquele endereço IP, por 15 minutos. Com `SIGN_IN_LIMIT=off`, esse limite fica desligado. Use só em testes: sem ele, dá para tentar senhas sem parar.
 - O perfil é conferido no servidor, dentro da consulta. O fiscal recebe "não encontrado" para o contrato de outro, inclusive no PDF.
 - Só um gestor cria nova senha para quem esqueceu, e nunca para si mesmo. A pessoa sai de todos os aparelhos na hora.
 - Assinar o PDF pede a senha de novo, e os erros contam no mesmo bloqueio da entrada. É uma assinatura interna, sem certificado ICP-Brasil.

@@ -71,6 +71,12 @@ test('the sixth wrong password in a row is blocked, and the right one waits too'
   assert.equal((await send('/api/session', signIn(PASSWORD))).status, 200)
 })
 
+test('with the limit turned off, wrong passwords never block the right one', async () => {
+  const { send } = visit(await apis.start({ hasSignInLimit: false }))
+  for (let attempt = 1; attempt <= 7; attempt++) assert.match((await (await send('/api/session', signIn('wrong password'))).json()).message, /^E-mail, senha/)
+  assert.equal((await send('/api/session', signIn(PASSWORD))).status, 200)
+})
+
 test('creating the own password ends the sessions opened with the provisional one, and wrong tries are limited', async () => {
   const fresh = await apis.start()
   const input = { name: 'Lia Campos', email: 'lia@serraclara.test', role: 'inspector', password: 'k7wp-3mxd-9rtq' } as const

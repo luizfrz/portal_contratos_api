@@ -11,6 +11,7 @@ const app = await buildApp({
   // A Vercel sobrescreve o cabeçalho com o endereço de quem chamou, então ele não pode ser forjado lá.
   trustProxy: process.env.VERCEL ? true : 'loopback',
   portalSecret: process.env.PORTAL_SECRET,
+  hasSignInLimit: process.env.SIGN_IN_LIMIT !== 'off',
   now: () => new Date(),
   logger: true,
 })

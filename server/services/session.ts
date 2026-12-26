@@ -23,7 +23,8 @@ type Confirmation = { password: string; ip: string; wrong?: FieldErrors }
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest()
 
-async function registerAttempt({ pool }: Context, email: string, ip: string): Promise<void> {
+async function registerAttempt({ pool, hasSignInLimit = true }: Context, email: string, ip: string): Promise<void> {
+  if (!hasSignInLimit) return
   const id = await insertAttempt(pool, email, ip)
   const counts = await countAttempts(pool, email, ip)
   const isBlocked = (Object.keys(MAX_ATTEMPTS) as (keyof typeof MAX_ATTEMPTS)[]).some((key) => counts[key] > MAX_ATTEMPTS[key])

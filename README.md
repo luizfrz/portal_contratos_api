@@ -1,8 +1,70 @@
-# API do portal de contratos
+<p align="center">
+  <img alt="" src="https://raw.githubusercontent.com/luizfrz/portal_contratos/main/public/logo.png" width="120" />
+</p>
 
-API e banco de dados do portal da Prefeitura de Serra Clara (fictícia), que acompanha contratos públicos do cadastro ao encerramento. A interface fica em outro repositório, `portal-virgente`.
+<h1 align="center">API do portal de contratos</h1>
 
-A API responde a tudo o que a interface usa: login, painel, busca, cadastro com PDF, aditivos, ocorrências, encerramento, empresas e usuários.
+<p align="center">
+  As regras, a segurança e os dados do portal da prefeitura.
+</p>
+
+<p align="center">
+  <a href="https://portal-contratos-prefeitura.vercel.app"><strong>Abrir o portal</strong></a> ·
+  <a href="https://github.com/luizfrz/portal_contratos">Repositório da interface</a>
+</p>
+
+<p align="center">
+  <img alt="Node.js" src="https://img.shields.io/badge/Node.js-22-5FA04E?logo=nodedotjs&logoColor=white" />
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white" />
+  <img alt="Fastify" src="https://img.shields.io/badge/Fastify-5-000000?logo=fastify&logoColor=white" />
+  <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-14%20ou%20mais-4169E1?logo=postgresql&logoColor=white" />
+  <img alt="Zod" src="https://img.shields.io/badge/Zod-4-3E67B1?logo=zod&logoColor=white" />
+  <img alt="ESLint" src="https://img.shields.io/badge/ESLint-10-4B32C3?logo=eslint&logoColor=white" />
+  <img alt="Neon" src="https://img.shields.io/badge/Neon-Banco-00A67D?logo=neon&logoColor=white" />
+  <img alt="Podman" src="https://img.shields.io/badge/Podman-Banco%20local-892CA0?logo=podman&logoColor=white" />
+  <img alt="Vercel" src="https://img.shields.io/badge/Vercel-Hospedagem-000000?logo=vercel&logoColor=white" />
+</p>
+
+API e banco de dados do portal da Prefeitura de Serra Clara (fictícia), que acompanha contratos públicos do cadastro ao encerramento. A interface fica em outro repositório, [`portal_contratos`](https://github.com/luizfrz/portal_contratos).
+
+## O que a API faz
+
+- **Controle de acesso:** confere a sessão e o perfil em cada pedido. O fiscal só recebe os contratos dele.
+- **Cadastro de contratos:** valida os campos, reconhece o PDF pelo conteúdo e guarda o arquivo no banco.
+- **Aditivos e reajustes:** grava o contrato, o aditivo e o histórico juntos, ou não grava nada.
+- **Alertas de vencimento:** calcula os prazos de até 30, 60 e 90 dias pela data de Brasília.
+- **Painel e busca:** soma os contratos ativos e procura sem diferenciar acento nem maiúscula.
+- **Também:** ocorrências, encerramento, assinatura do PDF, empresas e usuários.
+
+## Como funciona
+
+```mermaid
+flowchart LR
+  gestor([Gestor]) --> portal
+  fiscal([Fiscal]) --> portal
+  subgraph vercel [Vercel]
+    portal["Portal<br/>Next.js e React"] -->|"/api"| api["API<br/>Fastify"]
+  end
+  api --> banco[("PostgreSQL<br/>Neon")]
+```
+
+O navegador nunca chama a API direto: o portal repassa os pedidos que começam com `/api`. Só a API acessa o banco.
+
+### O caminho de um pedido
+
+```mermaid
+flowchart LR
+  portal([Portal]) --> origem{"Gravação veio<br/>do portal?"}
+  origem -->|Não| recusa[Recusa]
+  origem -->|Sim| sessao{"Sessão e perfil<br/>permitem?"}
+  sessao -->|Não| recusa
+  sessao -->|Sim| formato{"Dados<br/>válidos?"}
+  formato -->|Não| recusa
+  formato -->|Sim| regra["Regra de negócio<br/>em uma transação"]
+  regra --> banco[(PostgreSQL)]
+```
+
+Se algo falhar no meio da transação, nada é gravado.
 
 ## Como instalar
 
@@ -113,6 +175,45 @@ O `npm test` cria um banco temporário no mesmo servidor e o apaga no fim, sem t
 ## Dados de exemplo
 
 São 5 usuários, 15 fornecedores e 34 contratos fictícios, cada contrato com um PDF. Os prazos são calculados a partir do dia em que você roda o `db:seed`, para haver contratos vencidos e perto do vencimento.
+
+## As tabelas
+
+```mermaid
+erDiagram
+  suppliers ||--o{ contracts : "fornece"
+  users ||--o{ contracts : "fiscaliza"
+  users ||--o{ sessions : "entra com"
+  contracts ||--o| documents : "tem o PDF"
+  contracts ||--o{ amendments : "muda por"
+  contracts ||--o{ occurrences : "recebe"
+  contracts ||--o{ history_entries : "registra"
+  contracts ||--o{ document_signatures : "é assinado em"
+  users {
+    text email
+    text role "gestor ou fiscal"
+    text password_hash
+  }
+  suppliers {
+    text cnpj
+    text name
+  }
+  contracts {
+    text number
+    bigint value_in_cents
+    date start_date
+    date end_date
+    integer version
+  }
+  amendments {
+    text type "prazo, valor ou reajuste"
+    text justification
+  }
+  document_signatures {
+    bytea document_sha256
+  }
+```
+
+O desenho mostra só os campos principais. Aditivos, ocorrências, histórico e assinaturas também guardam quem os registrou. À parte, `sign_in_attempts` conta as senhas erradas.
 
 ## O que o banco garante
 
